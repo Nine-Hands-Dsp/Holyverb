@@ -327,6 +327,7 @@ void HolyverbAudioProcessor::setStateInformation (const void* data, int sizeInBy
         auto tree = juce::ValueTree::fromXml (*xml);
         currentPreset = (int) tree.getProperty ("currentPreset", -1);
         uiSizeIdx = juce::jlimit (-1, 2, (int) tree.getProperty ("uiSize", -1));
+        uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
         // assignations MIDI Learn (projet antérieur à la v1.4 : aucune assignation)
         for (int i = 0; i < numLearn; ++i)
             ccMap[i].store (juce::jlimit (-1, 127, (int) tree.getProperty (juce::String ("cc_") + learnDef (i).id, learnDef (i).defaultCC)));
