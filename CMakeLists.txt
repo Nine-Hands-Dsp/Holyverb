@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Holyverb VERSION 1.8.1)
+project(Holyverb VERSION 1.8.2)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,7 +21,7 @@ else()
 endif()
 
 juce_add_plugin(Holyverb
-    COMPANY_NAME "NINE HANDS | DSP"
+    COMPANY_NAME "Nine Hands DSP"
     PLUGIN_MANUFACTURER_CODE Wiga
     PLUGIN_CODE Hlyv
     BUNDLE_ID com.studiowiga.holyverb
