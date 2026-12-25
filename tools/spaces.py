@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Prepare Source/RealSpaces.h : le debut de reverberation de trois lieux reels (modes CHURCH, HALL et ROOM).
+"""Prepare Source/RealSpaces.h : le debut de reverberation de deux lieux reels (modes HALL et ROOM).
 
    python3 tools/spaces.py <dossier des mesures .wav (48 kHz)> Source/RealSpaces.h
 
 Mesures : bibliotheque OpenAIR (www.openairlib.net), Audiolab, University of York, licence Creative Commons Attribution 4.0
 (auteurs et adresses dans CREDITS.txt). Fichiers d'origine, a convertir en 48 kHz stereo :
-   cathedral-york-minster.wav   minster1_000_ortf_48k.wav
    church-patrington.wav        ortf_s1r1.wav
    stairwell-york.wav           stairwell_ortf.wav
 
@@ -14,7 +13,6 @@ au meme niveau, fondu vers le champ tardif du moteur. Reglages (couleur, fondus,
 import sys, json, os, numpy as np, scipy.signal as ss, soundfile as sf
 FS=48000
 SPACES=[ # nom, fichier, debut (ms) fondu d'entree (ms), duree naturelle (s), fin : debut et fin du fondu (ms)
- dict(id='church',file='cathedral-york-minster.wav',cut=4.6,fade=1.8,t60=7.9,w0=60,w1=250,place='York Minster'),
  dict(id='hall',file='church-patrington.wav',cut=4.6,fade=2.0,t60=1.88,w0=30,w1=150,place="St Patrick's Church, Patrington"),
  dict(id='room',file='stairwell-york.wav',cut=2.2,fade=0.9,t60=1.02,w0=14,w1=64,place='Stairway, University of York')]
 def minphase(f,db,n=4096):
@@ -42,9 +40,9 @@ def build(src,eq=None,window=True,over={}):
         x*=s.get('gain',1.0); out.append((s,x))
     return out
 def write(path,spaces,comment=''):
-    t='// Fichier produit par tools/spaces.py : debut de reverberation de trois lieux reels (48 kHz, 16 bits).\n// Mesures sous licence Creative Commons Attribution 4.0, credits et modifications dans CREDITS.txt.\n#pragma once\n#include <cstdint>\n\nnamespace holyverb { namespace realspaces {\n\nstruct Data { const int16_t* left; const int16_t* right; int length; float scale, t60; };   // t60 : duree naturelle du lieu (s)\nconstexpr int count = %d;\n\n'%len(spaces)
+    t='// Fichier produit par tools/spaces.py : debut de reverberation de deux lieux reels (48 kHz, 16 bits).\n// Mesures sous licence Creative Commons Attribution 4.0, credits et modifications dans CREDITS.txt.\n#pragma once\n#include <cstdint>\n\nnamespace holyverb { namespace realspaces {\n\nstruct Data { const int16_t* left; const int16_t* right; int length; float scale, t60; };   // t60 : duree naturelle du lieu (s)\nconstexpr int count = %d;\n\n'%len(spaces)
     rows=[]
-    rng=np.random.default_rng(5)
+    rng=np.random.default_rng(5); rng.random(43200)      # memes tables de HALL et ROOM que la version 1.11
     for s,x in spaces:
         pk=np.abs(x).max(); q=pk/32700
         for c,n in ((0,'L'),(1,'R')):

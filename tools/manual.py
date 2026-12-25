@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import svgr
 SHOTS = sys.argv[1]
 OUT = sys.argv[2]
-VERSION = "1.11.0"
+VERSION = "1.13.0"
 TMP = os.path.join(os.path.dirname(os.path.abspath(OUT)), "_notice_tmp"); os.makedirs(TMP, exist_ok=True)
 FONTS = os.path.join(ROOT, "assets", "fonts")
 for n, f in (("Pop", "Poppins-Regular"), ("PopL", "Poppins-Light"), ("PopM", "Poppins-Medium"), ("PopB", "Poppins-Bold"),
@@ -130,7 +130,7 @@ def table(rows, widths, header=True, small=False):
 
 # ------------------------------------------------------------------ donnees (identiques au code livre)
 MODES = [  # mode, caractere, decay min -> max, pre-delay short / long, expression
-    ("CHURCH", "Immense nef de pierre, celle de la cathédrale de York : l'espace s'ouvre dès la note, puis la queue s'étire, longue, chaude et sombre. Pour les nappes et les accords tenus.", "2,5 à 12 s", "25 / 120 ms", "allonge la queue jusqu'à 20 s"),
+    ("CHURCH", "Immense nef de pierre : la reverb monte en douceur derrière la note, sur toute la largeur, puis s'étire en une queue longue, chaude et sombre. Pour les nappes et les accords tenus.", "2,5 à 12 s", "25 / 120 ms", "allonge la queue jusqu'à 20 s"),
     ("PLATE", "Plaque de studio : attaque immédiate et brillante, queue soyeuse, sans écho distinct ; les graves s'épanouissent quand DECAY s'allonge. Idéale pour le lead et le chant.", "0,6 à 7 s", "5 / 70 ms", "monte LEVEL jusqu'au maximum"),
     ("HALL", "Grande salle ample et naturelle, au départ d'une vraie église de pierre : les aigus s'éteignent avant les graves. Le réglage polyvalent.", "0,8 à 6 s", "10 / 80 ms", "monte LEVEL jusqu'au maximum"),
     ("ROOM", "Petit volume réel, vif et dense : de l'air autour du jeu, sans le noyer.", "0,25 à 2,2 s", "2 / 40 ms", "monte LEVEL jusqu'au maximum"),
@@ -160,7 +160,7 @@ f.append(P("1. Présentation", "h1"))
 f += [P("<b>HOLYVERB</b> est une pédale de reverb NINE HANDS | DSP : huit reverbs, "
         "de la petite pièce de studio jusqu'à la cathédrale, avec trois potards, un sélecteur de mode et deux inverseurs, comme sur une vraie pédale compacte."),
       P("Le <b>son direct n'est jamais touché</b> : la reverb est calculée à côté puis ajoutée par-dessus. LEVEL règle donc la quantité d'effet, pas le volume général. "
-        "Chaque mode a son propre caractère : CHURCH, HALL et ROOM commencent dans de <b>vrais lieux</b> (la cathédrale de York, l'église St Patrick de Patrington et une cage d'escalier de l'université de York), PLATE a l'attaque immédiate d'une tôle, SPRING les rebonds de six ressorts, "
+        "Chaque mode a son propre caractère : CHURCH s'ouvre lentement comme une grande nef, HALL et ROOM commencent dans de <b>vrais lieux</b> (l'église St Patrick de Patrington et une cage d'escalier de l'université de York), PLATE a l'attaque immédiate d'une tôle, SPRING les rebonds de six ressorts, "
         "SHIMMER une octave polyphonique, MOD un ensemble de chorus, LOFI la bande et les convertisseurs d'époque."),
       P("L'entrée est <b>stéréo</b> : un son placé à gauche garde sa place dans le début de la reverb, puis la queue s'ouvre sur toute la largeur. Les graves de la reverb restent au centre, pour une assise nette. "
         "Quand on change de mode ou de preset, la reverb précédente finit de résonner pendant que la nouvelle démarre.")]
@@ -224,8 +224,9 @@ f.append(Spacer(1, 2 * mm))
 f += bullets(["<b>MIDI Learn</b> : clic droit sur une commande &gt; <b>MIDI Learn: &lt;nom&gt;</b>, puis bougez la pédale ou appuyez sur le bouton MIDI. La ligne d'état affiche <b>MIDI LEARN  Decay</b>, puis confirme pendant 2 secondes, par ex. <b>Decay = CC 64</b>. Un CC déjà utilisé par une autre commande passe à la nouvelle. <b>Clear MIDI</b> retire une assignation, <b>Cancel MIDI Learn</b> annule l'attente. Clic droit sur la façade &gt; <b>MIDI</b> : la liste de toutes les commandes avec leur CC (c'est là que s'apprend l'Expression), et <b>Clear All MIDI Assignments</b> pour tout retirer.",
               "Tous les paramètres sont aussi automatisables dans le DAW."])
 f.append(P("8. Fenêtre, presets et ligne d'état", "h1"))
-f.append(P("Holyverb utilise le format pédale simple : la fenêtre s'ouvre à <b>60 %</b> et ne peut jamais être réduite en dessous. Clic droit &gt; <b>Plugin Size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b>, pour cette fenêtre et pendant la session. "
-           "<b>Default Size</b>, dans le même menu, choisit la taille de toutes les fenêtres de Holyverb : elle est gardée quand on rouvre un projet, une chaîne ou un preset. Le coin en bas à droite agrandit la fenêtre jusqu'à 150 %, proportions conservées. "
+f.append(P("Holyverb utilise le format pédale simple : la fenêtre s'ouvre à sa taille par défaut, <b>60 %</b>, et ne peut jamais être réduite en dessous. Clic droit &gt; <b>Plugin Size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b> ; le coin en bas à droite agrandit jusqu'à 150 %, proportions conservées. "
+           "Une taille changée ainsi vaut tant que la session est ouverte, même si la fenêtre est fermée puis rouverte ; quand on rouvre le projet, la fenêtre est de nouveau à sa taille par défaut."))
+f.append(P("<b>Default Size</b>, dans le même menu, choisit cette taille par défaut : <b>This Plugin</b> pour Holyverb seulement, <b>All My Plugins</b> pour tous les plugins NINE HANDS | DSP. Le dernier choix l'emporte et s'applique à toutes les fenêtres. "
            "Clic droit &gt; <b>Glow Intensity</b> dose le halo de la LED sur la façade : 25, 50, 75 ou 100 %. Les menus du clic droit s'ouvrent là où vous cliquez."))
 wt = Table([[[P("La <b>barre de presets</b> affiche toujours le nom du dernier preset chargé, suivi de <b>*</b> dès qu'un réglage a changé, et l'état du bypass. "
                 "Quand un réglage bouge (souris, molette, automation, MIDI), la <b>ligne d'état</b> remplace le nom entre les flèches : valeur en direct (ex. <i>Decay 64 %</i>, <i>Mode Hall</i>) ou message du MIDI Learn. "
@@ -254,8 +255,8 @@ f.append(KeepTogether([P("10. Caractéristiques techniques", "h1"), table([
     ["MIDI", "tous les canaux ; MIDI Learn sur les 8 commandes (rien d'assigné par défaut)"],
     ["Fenêtre", "Plugin Size 60 % / 75 % / 100 %, jusqu'à 150 %, jamais sous 60 %"]],
     [30 * mm, W - 30 * mm], header=False, small=True)]))
-f.append(KeepTogether([P("Crédits", "h2"), P("Le début de réverbération des modes CHURCH, HALL et ROOM vient de mesures acoustiques de la bibliothèque OpenAIR "
-    "(www.openairlib.net, Audiolab, University of York), sous licence Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0) : York Minster (Damian T. Murphy), "
+f.append(KeepTogether([P("Crédits", "h2"), P("Le début de réverbération des modes HALL et ROOM vient de mesures acoustiques de la bibliothèque OpenAIR "
+    "(www.openairlib.net, Audiolab, University of York), sous licence Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0) : "
     "St. Patrick's Church, Patrington (Aglaia Foteinou, Damian T. Murphy) et Stairway, University of York (Simon Shelley). Elles ont été raccourcies et retouchées pour le plugin ; "
     "leurs auteurs n'y sont pas associés. Le détail et les liens sont dans CREDITS.txt, livré avec le plugin.", "small")]))
 

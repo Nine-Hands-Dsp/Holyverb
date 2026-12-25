@@ -622,7 +622,7 @@ private:
 };
 
 //==============================================================================
-// Lieux reels : le debut de reverberation mesure sur place (une cathedrale, une eglise, une cage d'escalier),
+// Lieux reels : le debut de reverberation mesure sur place (une eglise, une cage d'escalier),
 // ramene a la frequence du DAW et decoupe en partitions : 32 echantillons au debut (aucun retard ajoute), plus longues ensuite.
 struct Space
 {
@@ -1158,12 +1158,12 @@ inline const ModeTuning& modeTuning (int m)
     static const ModeTuning t[8] = {
         // lignes (ms), germe, { diffusion (ms) }, reflexions, attaque, montee, queue (dB), motif, echelle, coupure des reflexions, grave, f grave,
         // aigu TONE 0, aigu TONE 1, f aigu, air TONE 0, air TONE 1, f air, mouvement (ms, Hz), passe-haut, cloche (Hz, Q, dB), plateau (Hz, dB), TONE 0, TONE 1 (Hz), niveau (dB), compensation,
-        // lieu reel (0 cathedrale, 1 eglise, 2 cage d'escalier), son niveau (dB), absorption des aigus et de l'air (s), graves qui s'allongent
-        {  7.5f,  74.0f, 24, {  2.3f,  6.1f, 15.7f,  38.0f },  -3.0f,  -6.0f, -3.0f, 0.0f, 0, 1.0f, 6500.0f, 0.90f, 250.0f, 0.50f, 2.00f, 1800.0f, 0.50f, 2.00f, 13600.0f, 0.28f, 0.70f,  85.0f, 320.0f, 0.8f, -2.0f, 5000.0f, -1.2f, 2500.0f, 18000.0f, -5.0f,  0.08f,  2,   1.5f, 30.0f,  0.50f }, // Room
-        { 27.0f, 110.0f,  8, {  7.0f, 17.0f, 33.0f,  58.0f }, -10.0f, -11.0f, -1.5f, 0.0f, 1, 1.0f, 5200.0f, 1.03f, 250.0f, 0.50f, 2.00f, 5200.0f, 0.50f, 2.00f, 15000.0f, 0.32f, 0.45f,  85.0f, 300.0f, 0.7f, -2.0f, 9000.0f,  0.0f, 2550.0f, 18000.0f, -3.9f,  0.05f,  1,   0.0f, 2.32f, 0.383f }, // Hall
+        // lieu reel (0 eglise, 1 cage d'escalier), son niveau (dB), absorption des aigus et de l'air (s), graves qui s'allongent
+        {  7.5f,  74.0f, 24, {  2.3f,  6.1f, 15.7f,  38.0f },  -3.0f,  -6.0f, -3.0f, 0.0f, 0, 1.0f, 6500.0f, 0.90f, 250.0f, 0.50f, 2.00f, 1800.0f, 0.50f, 2.00f, 13600.0f, 0.28f, 0.70f,  85.0f, 320.0f, 0.8f, -2.0f, 5000.0f, -1.2f, 2500.0f, 18000.0f, -5.0f,  0.08f,  1,   1.5f, 30.0f,  0.50f }, // Room
+        { 27.0f, 110.0f,  8, {  7.0f, 17.0f, 33.0f,  58.0f }, -10.0f, -11.0f, -1.5f, 0.0f, 1, 1.0f, 5200.0f, 1.03f, 250.0f, 0.50f, 2.00f, 5200.0f, 0.50f, 2.00f, 15000.0f, 0.32f, 0.45f,  85.0f, 300.0f, 0.7f, -2.0f, 9000.0f,  0.0f, 2550.0f, 18000.0f, -3.9f,  0.05f,  0,   0.0f, 2.32f, 0.383f }, // Hall
         { 10.0f,  40.0f, 31, {  1.0f,  2.0f,  4.0f,   8.0f },   0.0f,   0.0f,  0.0f, 0.0f, 0, 1.0f, 5000.0f, 1.00f, 200.0f, 0.50f, 0.90f, 3500.0f, 0.30f, 0.60f,  9000.0f, 0.10f, 0.50f, 105.0f, 420.0f, 0.8f, -0.5f, 2600.0f,  0.0f, 1500.0f,  9000.0f, -5.1f,  0.05f }, // Spring
         { 20.0f, 112.0f,  3, {  1.9f,  5.9f, 10.3f,  27.5f }, -60.0f,  -7.0f, -2.1f, 0.0f, 0, 1.0f, 9000.0f, 1.03f, 250.0f, 0.50f, 2.00f, 2870.0f, 0.50f, 2.00f, 15000.0f, 0.28f, 0.55f, 100.0f, 350.0f, 0.7f, -2.0f, 8000.0f,  1.5f, 2700.0f, 19000.0f, -2.9f, -0.04f, -1, -90.0f, 2.68f, 0.389f, 0.25f }, // Plate
-        { 48.0f, 162.0f, 21, { 12.0f, 29.0f, 61.0f, 113.0f }, -12.0f, -14.0f, -1.5f, 0.0f, 2, 1.0f, 4000.0f, 1.08f, 250.0f, 0.50f, 2.00f, 6500.0f, 0.50f, 2.00f,  7700.0f, 0.42f, 0.32f,  80.0f, 280.0f, 0.7f, -2.5f, 9000.0f,  0.0f, 2300.0f, 17000.0f, -4.1f,  0.05f,  0,  -1.5f, 2.71f, 0.873f }, // Church
+        { 48.0f, 162.0f, 21, { 12.0f, 29.0f, 61.0f, 113.0f }, -12.0f, -14.0f, -1.5f, 0.0f, 2, 1.0f, 4000.0f, 1.12f, 180.0f, 0.30f, 0.72f, 3200.0f, 0.11f, 0.34f,  8500.0f, 0.42f, 0.32f,  80.0f, 280.0f, 0.7f, -2.5f, 9000.0f,  0.0f, 2300.0f, 17000.0f, -3.8f,  0.05f }, // Church
         { 17.0f,  75.0f, 23, {  5.0f, 11.0f, 23.0f,  41.0f },  -6.0f,  -6.0f,  0.0f, 0.0f, 0, 1.4f, 3000.0f, 0.95f, 250.0f, 0.45f, 0.85f, 3000.0f, 0.30f, 0.60f,  7000.0f, 0.90f, 0.70f, 180.0f, 700.0f, 0.6f,  1.5f, 6000.0f,  0.0f, 2000.0f,  9000.0f, -2.3f,  0.05f }, // Lofi
         { 27.0f, 112.0f, 14, {  7.0f, 16.0f, 31.0f,  52.0f }, -10.0f,  -9.0f,  0.0f, 0.0f, 1, 0.9f, 5200.0f, 1.02f, 200.0f, 0.42f, 0.88f, 4200.0f, 0.18f, 0.52f, 10000.0f, 0.75f, 0.62f,  95.0f, 300.0f, 0.7f, -2.0f, 9000.0f,  0.5f, 2550.0f, 18000.0f, -3.7f,  0.05f }, // Mod
         { 38.0f, 140.0f,  1, {  9.0f, 21.0f, 43.0f,  79.0f }, -60.0f, -14.0f,  0.0f, 0.0f, 1, 1.0f, 5200.0f, 0.95f, 220.0f, 0.42f, 0.88f, 4500.0f, 0.18f, 0.50f, 10500.0f, 0.55f, 0.40f, 110.0f, 300.0f, 0.7f, -2.0f, 9000.0f,  1.0f, 2700.0f, 18000.0f, -5.9f,  0.05f }, // Shimmer

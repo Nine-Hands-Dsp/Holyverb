@@ -1,5 +1,10 @@
 # Holyverb - historique des modifications
 
+## 1.13.0 (26 déc. 2026)
+- CHURCH retrouve le son de la 1.10.0 : la reverb monte en douceur derrière la note, sur toute la largeur stéréo. Les presets Cathedral et Endless Church sonnent de nouveau comme avant.
+- Les autres modes ne changent pas.
+- CREDITS.txt : mis à jour, les lieux réels ne servent plus qu'aux modes HALL et ROOM.
+
 ## 1.12.1 (25 déc. 2026)
 - Une taille de fenêtre changée à la main (menu Plugin Size ou coin tiré à la souris) vaut tant que la session est ouverte, même si la fenêtre est fermée puis rouverte. Elle n'est plus enregistrée : à la réouverture du projet, la fenêtre est à la taille par défaut.
 

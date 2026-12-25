@@ -97,7 +97,7 @@ int main (int argc, char**)
     }
 
     printf ("Lieux reels : la queue prend le relais sans marche ni trou\n");
-    for (int m : { 0, 1, 4 })
+    for (int m : { 0, 1 })
         for (float dec : { 0.1f, 0.5f, 0.9f })
         {
             Params p; p.mode = m; p.decay = dec; auto e = make (p, 48000); const double T = modeSpec (m).tMin * std::pow (modeSpec (m).tMax / modeSpec (m).tMin, dec);
@@ -108,6 +108,21 @@ int main (int argc, char**)
             const int n = std::min ((int) en.size(), (int) (span / 0.02)); double lo = 1e9, hi = -1e9, step = 0; for (int i = 0; i < n; ++i) { lo = std::min (lo, en[(size_t) i]); hi = std::max (hi, en[(size_t) i]); if (i > 0) step = std::max (step, std::fabs (en[(size_t) i] - en[(size_t) i - 1])); }
             check (hi - lo < 9.0 && step < 4.5, std::string (modeName (m)) + str (" DECAY %.1f : relief %.1f dB, plus grand pas %.1f dB en 20 ms", dec, hi - lo, step));
         }
+
+    printf ("CHURCH : la reverb monte en douceur derriere la note, sur toute la largeur\n");
+    for (float dec : { 0.3f, 0.7f, 1.0f })
+    {
+        Params p; p.mode = 4; p.decay = dec; p.tone = 0.4f; p.preLong = true; auto e = make (p, 48000);
+        Stereo s (96000); s.l[0] = s.r[0] = 0.02f; run (*e, s, 512); s.l[0] = s.r[0] = 0;
+        const int from = (int) (modeSpec (4).preLongMs * 48), hop = 480; std::vector<double> en;                                  // energie par 10 ms, depuis la fin du pre-delai
+        for (int i = from; i + hop <= from + 60 * hop; i += hop) { double a = 0; for (int k = i; k < i + hop; ++k) a += s.l[(size_t) k] * s.l[(size_t) k] + s.r[(size_t) k] * s.r[(size_t) k]; en.push_back (a); }
+        double first = 0, top = 0; for (int i = 0; i < 6; ++i) first += en[(size_t) i] / 6.0; for (size_t i = 0; i + 2 < en.size(); ++i) top = std::max (top, (en[i] + en[i + 1] + en[i + 2]) / 3.0);
+        const double rise = 10 * std::log10 (first / top);
+        Svf h[2], l[2]; for (int c = 0; c < 2; ++c) { h[c].set (150, 48000); l[c].set (1000, 48000); }
+        double mid = 0, side = 0; for (size_t i = 0; i < s.l.size(); ++i) { const float a = l[0].lowpass (h[0].highpass (s.l[i])), b = l[1].lowpass (h[1].highpass (s.r[i])); mid += (a + b) * (a + b); side += (a - b) * (a - b); }
+        const double width = 10 * std::log10 (side / mid);
+        check (rise < -5.0 && width > -1.5, str ("DECAY %.1f : 60 premieres ms %.1f dB sous le maximum, cote / centre %.1f dB", dec, rise, width));
+    }
 
     printf ("Footswitch, TAILS, changements de mode et reglages en jouant : aucun claquement\n");
     {
