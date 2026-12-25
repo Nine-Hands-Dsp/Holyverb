@@ -1,168 +1,136 @@
-// Banc de test hors DAW pour le moteur Holyverb
-#include "../Source/HolyverbDSP.h"
+// Controle du moteur Holyverb hors DAW : g++ -O2 -std=c++17 tests/test_dsp.cpp -o test_dsp && ./test_dsp
+#ifndef HV_HEADER
+ #define HV_HEADER "../Source/HolyverbDSP.h"
+#endif
+#include HV_HEADER
 #include <cstdio>
-#include <vector>
+#include <memory>
+#include <functional>
 #include <random>
+#include <chrono>
 #include <string>
-#include <xmmintrin.h>
 
 using namespace holyverb;
+static int failures = 0;
+static void check (bool ok, const std::string& what) { printf ("  %s  %s\n", ok ? "ok   " : "ECHEC", what.c_str()); if (! ok) ++failures; }
+static std::string str (const char* f, double a = 0, double b = 0, double c = 0) { char t[256]; snprintf (t, sizeof (t), f, a, b, c); return t; }
 
-static void writeWav (const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int fs)
+struct Stereo { std::vector<float> l, r; explicit Stereo (size_t n) : l (n), r (n) {} };
+static std::unique_ptr<Engine> make (const Params& p, double fs) { auto e = std::make_unique<Engine>(); e->setParams (p); e->prepare (fs); return e; }
+static void run (Engine& e, Stereo& s, int block) { const int n = (int) s.l.size(); for (int i = 0; i < n; i += block) e.process (&s.l[(size_t) i], &s.r[(size_t) i], std::min (block, n - i)); }
+
+// duree de declin mesuree (-5 a -35 dB) entre 700 et 1400 Hz
+static double t60Of (const std::vector<float>& x, double fs)
 {
-    FILE* f = fopen (path.c_str(), "wb");
-    const int n = (int) L.size(), ch = 2, bps = 16, dataBytes = n * ch * 2;
-    auto w32 = [&] (int v) { fwrite (&v, 4, 1, f); };
-    auto w16 = [&] (short v) { fwrite (&v, 2, 1, f); };
-    fwrite ("RIFF", 1, 4, f); w32 (36 + dataBytes); fwrite ("WAVEfmt ", 1, 8, f);
-    w32 (16); w16 (1); w16 (ch); w32 (fs); w32 (fs * ch * 2); w16 (ch * 2); w16 (bps);
-    fwrite ("data", 1, 4, f); w32 (dataBytes);
-    for (int i = 0; i < n; ++i)
-    {
-        short a = (short) std::lround (clampf (L[(size_t) i], -1, 1) * 32767);
-        short b = (short) std::lround (clampf (R[(size_t) i], -1, 1) * 32767);
-        w16 (a); w16 (b);
-    }
-    fclose (f);
+    Svf hp, lp; hp.set (700, (float) fs); lp.set (1400, (float) fs);
+    std::vector<double> e (x.size()); double acc = 0;
+    std::vector<float> y (x); for (auto& v : y) v = lp.lowpass (hp.highpass (v));
+    for (size_t i = y.size(); i-- > 0;) { acc += (double) y[i] * y[i]; e[i] = acc; }
+    size_t a = 0, b = 0; for (size_t i = 0; i < e.size(); ++i) { const double d = 10 * std::log10 (e[i] / acc + 1e-30); if (a == 0 && d < -5) a = i; if (d < -35) { b = i; break; } }
+    return 2.0 * (double) (b - a) / fs;
 }
 
-// Estimation du T60 par intégration de Schroeder (pente -5 à -25 dB)
-static float estimateT60 (const std::vector<float>& wet, int fs)
+int main (int argc, char**)
 {
-    std::vector<double> e (wet.size());
-    double acc = 0;
-    for (int i = (int) wet.size() - 1; i >= 0; --i) { acc += (double) wet[(size_t) i] * wet[(size_t) i]; e[(size_t) i] = acc; }
-    if (acc <= 0) return 0;
-    int i5 = -1, i25 = -1;
-    for (size_t i = 0; i < e.size(); ++i)
-    {
-        const double db = 10 * std::log10 (e[i] / acc + 1e-30);
-        if (i5 < 0 && db <= -5) i5 = (int) i;
-        if (i25 < 0 && db <= -25) { i25 = (int) i; break; }
-    }
-    if (i5 < 0 || i25 < 0) return -1;
-    return 3.0f * (float) (i25 - i5) / (float) fs;
-}
+    const int seconds = argc > 1 ? 4 : 60;          // un argument quelconque : controle court
+    std::mt19937 rng (7); std::normal_distribution<float> nd (0.0f, 1.0f); std::uniform_real_distribution<float> ud (0.0f, 1.0f);
 
-int main()
-{
-    _MM_SET_FLUSH_ZERO_MODE (_MM_FLUSH_ZERO_ON);
-    const int fs = 48000;
-    const int block = 256;
-    bool allOk = true;
-
+    printf ("Duree de declin (DECAY 0,5), selon la frequence d'echantillonnage\n");
     for (int m = 0; m < 8; ++m)
     {
-        for (float decay : { 0.0f, 0.5f, 1.0f })
+        const double want = std::sqrt (modeSpec (m).tMin * modeSpec (m).tMax); std::string line; bool ok = true;
+        for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
         {
-            Engine eng;
-            Params p; p.mode = m; p.decay = decay; p.tone = 0.5f; p.level = 0.5f;
-            eng.setParams (p);
-            eng.prepare (fs);
+            Params p; p.mode = m; auto e = make (p, fs); Stereo s ((size_t) (fs * (want * 1.2 + 0.8))); s.l[0] = s.r[0] = 0.02f;
+            run (*e, s, 512); s.l[0] = 0; const double t = t60Of (s.l, fs); line += str (" %.2f", t); if (std::fabs (t / want - 1) > 0.16) ok = false;
+        }
+        check (ok, std::string (modeName (m)) + str (" vise %.2f s :", want) + line);
+    }
 
-            const ModeSpec& s = modeSpec (m);
-            const float expected = s.tMin * std::pow (s.tMax / s.tMin, decay);
-            const int len = (int) ((expected * 1.6f + 1.0f) * fs);
+    printf ("Resultat independant de la taille de bloc, signal sec intact\n");
+    for (int m = 0; m < 8; ++m)
+    {
+        Params p; p.mode = m; Stereo ref (24000); for (auto& v : ref.l) v = 0.1f * nd (rng); for (auto& v : ref.r) v = 0.1f * nd (rng);
+        const Stereo in = ref; auto a = make (p, 48000); run (*a, ref, 512); bool same = true;
+        for (int b : { 1, 17, 64, 480 }) { Stereo t = in; auto e = make (p, 48000); run (*e, t, b); if (t.l != ref.l || t.r != ref.r) same = false; }
+        p.level = 0.0f; Stereo d = in; auto z = make (p, 48000); run (*z, d, 128);
+        check (same && d.l == in.l && d.r == in.r, modeName (m));
+    }
 
-            std::vector<float> L ((size_t) len, 0.0f), R ((size_t) len, 0.0f);
-            L[0] = R[0] = 1.0f;
-            for (int i = 0; i < len; i += block) eng.process (&L[(size_t) i], &R[(size_t) i], std::min (block, len - i));
-            L[0] -= 1.0f; R[0] -= 1.0f; // retirer le signal sec
+    printf ("Tenue aux extremes : tout a fond, signal fort pendant 60 s, puis silence\n");
+    for (int m = 0; m < 8; ++m)
+    {
+        Params p; p.mode = m; p.decay = p.expression = p.tone = p.level = 1.0f; auto e = make (p, 48000);
+        float pk = 0; bool fin = true; Stereo s (512); double ph = 0, last = 0;
+        for (int i = 0; i < seconds * 94; ++i)
+        {
+            for (size_t k = 0; k < 512; ++k) { ph += 1; s.l[k] = s.r[k] = 0.7f * (float) std::sin (ph * 98.0 * 6.2831853 / 48000) + 0.25f * (float) std::sin (ph * 311.1 * 6.2831853 / 48000); }
+            Stereo d = s; run (*e, s, 512); for (size_t k = 0; k < 512; ++k) { const float w = s.l[k] - d.l[k]; if (! std::isfinite (w)) fin = false; pk = std::max (pk, std::fabs (w)); }
+        }
+        for (int i = 0; i < 70 * 94; ++i) { std::fill (s.l.begin(), s.l.end(), 0.0f); std::fill (s.r.begin(), s.r.end(), 0.0f); run (*e, s, 512); last = 0; for (float v : s.l) last = std::max (last, (double) std::fabs (v)); }
+        check (fin && pk <= 2.0f && last < 1e-5, std::string (modeName (m)) + str (" crete %.2f, reste apres 70 s de silence %.1e", pk, last));
+    }
 
-            std::vector<float> mono ((size_t) len);
-            bool finite = true; float peak = 0;
-            for (int i = 0; i < len; ++i)
+    printf ("Footswitch, TAILS, changements de mode et reglages en jouant : aucun claquement\n");
+    {
+        // note grave tenue (110 Hz) : tout claquement ressort au-dessus de 6 kHz
+        auto hiss = [&] (auto&& action, int m0, bool tails) -> std::pair<float, float>
+        {
+            Params p; p.mode = m0; p.spillover = tails; p.tone = 1.0f; auto e = make (p, 48000); Svf h1, h2; h1.set (6000, 48000); h2.set (6000, 48000);
+            float worst = 0, base = 0; double ph = 0; Stereo s (64);
+            for (int i = 0; i < 2600; ++i)
             {
-                mono[(size_t) i] = 0.5f * (L[(size_t) i] + R[(size_t) i]);
-                if (! std::isfinite (L[(size_t) i])) finite = false;
-                peak = std::max (peak, std::fabs (L[(size_t) i]));
+                if (i > 1500) { action (p, i - 1500); e->setParams (p); }
+                for (size_t k = 0; k < 64; ++k) { ph += 1; const float env = std::min (1.0f, (float) ph / 24000.0f); s.l[k] = s.r[k] = 0.3f * env * (float) std::sin (ph * 110.0 * 6.2831853 / 48000); }
+                Stereo d = s; run (*e, s, 64);
+                for (size_t k = 0; k < 64; ++k) { const float w = std::fabs (h2.highpass (h1.highpass (s.l[k] - d.l[k]))); if (i > 1200 && i <= 1500) base = std::max (base, w); if (i > 1500) worst = std::max (worst, w); }
             }
-            const float t = estimateT60 (mono, fs);
-            printf ("%-8s decay=%.1f  T60 attendu %5.2fs  mesuré %5.2fs  crête %.3f %s\n",
-                    modeName (m), decay, expected, t, peak, finite ? "" : "NaN!");
-            if (! finite) allOk = false;
+            auto db = [] (float v) { return 20.0f * std::log10 (std::max (v, 1e-9f) / 0.3f); };
+            return { db (worst), db (base) };
+        };
+        struct T { const char* n; std::function<void (Params&, int)> f; bool tails; };
+        const std::vector<T> tests = {
+            { "footswitch, TAILS", [] (Params& p, int i) { p.on = (i / 200) % 2 == 1; }, true },
+            { "footswitch, CUT", [] (Params& p, int i) { p.on = (i / 200) % 2 == 1; }, false },
+            { "changement de mode", [] (Params& p, int i) { p.mode = (p.mode + (i % 170 == 0 ? 1 : 0)) & 7; }, true },
+            { "changement de mode rapide", [] (Params& p, int i) { p.mode = (p.mode + (i % 6 == 0 ? 3 : 0)) & 7; }, true },
+            { "PRE DELAY", [] (Params& p, int i) { p.preLong = (i / 90) % 2 == 0; }, true },
+            { "DECAY, TONE, LEVEL balayes", [] (Params& p, int i) { p.decay = 0.5f + 0.5f * std::sin (i * 0.02f); p.level = 0.5f + 0.4f * std::sin (i * 0.03f); p.tone = 0.5f + 0.5f * std::cos (i * 0.017f); }, true },
+            { "EXPRESSION balayee", [] (Params& p, int i) { p.expression = 0.5f - 0.5f * std::cos (i * 0.02f); }, true } };
+        for (auto& t : tests)
+        {
+            float w = -200; bool ok = true;
+            for (int m : { 1, 2, 3, 6, 7 }) { const auto r = hiss (t.f, m, t.tails); w = std::max (w, r.first); if (r.first > std::max (-62.0f, r.second + 12.0f)) ok = false; }     // le Shimmer a ses propres aigus : comparaison a la note tenue
+            check (ok, std::string (t.n) + str (" : %.0f dB", w));
         }
     }
 
-    // Calibrage de niveau : bruit rose approximatif (guitare) -> RMS du wet
-    printf ("\nNiveau wet (bruit filtré, LEVEL 0.5, DECAY 0.5) :\n");
-    for (int m = 0; m < 8; ++m)
+    printf ("Coupure nette, reprise, sommeil\n");
     {
-        Engine eng; Params p; p.mode = m; eng.setParams (p); eng.prepare (fs);
-        std::mt19937 rng (1); std::normal_distribution<float> nd (0, 0.1f);
-        const int len = fs * 4;
-        std::vector<float> L ((size_t) len), R ((size_t) len), dry ((size_t) len);
-        float lp = 0;
-        for (int i = 0; i < len; ++i) { lp += 0.15f * (nd (rng) - lp); dry[(size_t) i] = L[(size_t) i] = R[(size_t) i] = lp * 3.0f; }
-        for (int i = 0; i < len; i += block) eng.process (&L[(size_t) i], &R[(size_t) i], block);
-        double ed = 0, ew = 0;
-        for (int i = fs * 2; i < len; ++i) { ed += dry[(size_t) i] * dry[(size_t) i]; const double w = L[(size_t) i] - dry[(size_t) i]; ew += w * w; }
-        printf ("  %-8s wet/dry = %+.1f dB\n", modeName (m), 10 * std::log10 (ew / ed));
+        Params p; p.mode = 4; p.spillover = false; auto e = make (p, 48000); Stereo s (48000); for (auto& v : s.l) v = 0.2f * nd (rng); s.r = s.l; run (*e, s, 256);
+        p.on = false; e->setParams (p); Stereo q (24000); run (*e, q, 256); float late = 0; for (size_t i = 2400; i < q.l.size(); ++i) late = std::max (late, std::fabs (q.l[i]));
+        check (late == 0.0f, "CUT : silence complet 50 ms apres l'appui");
+        p.on = true; e->setParams (p); Stereo u (24000); run (*e, u, 256); float ghost = 0; for (float v : u.l) ghost = std::max (ghost, std::fabs (v)); check (ghost == 0.0f, "reprise sans reste de l'ancienne queue");
+        p.spillover = true; auto f = make (p, 48000); run (*f, s, 256); p.on = false; f->setParams (p); Stereo t (48000); run (*f, t, 256); float tail = 0; for (size_t i = 24000; i < t.l.size(); ++i) tail = std::max (tail, std::fabs (t.l[i])); check (tail > 1e-3f, "TAILS : la queue continue apres l'appui");
     }
 
-    // Stabilité extrême : shimmer, church, mod à fond + expression à fond, signal soutenu 20 s
-    printf ("\nStabilité (decay=1, expression=1, tone=1, 20 s de signal soutenu) :\n");
-    for (int m = 0; m < 8; ++m)
+    printf ("Reglages au hasard, blocs et frequences au hasard\n");
     {
-        Engine eng; Params p; p.mode = m; p.decay = 1; p.expression = 1; p.tone = 1; p.level = 1;
-        eng.setParams (p); eng.prepare (fs);
-        const int len = fs * 20;
-        float peak = 0; bool finite = true;
-        std::vector<float> L (block), R (block);
-        int t = 0;
-        for (int i = 0; i < len; i += block)
+        bool ok = true; float pk = 0;
+        for (int it = 0; it < 24; ++it)
         {
-            for (int j = 0; j < block; ++j, ++t)
+            const double rates[] = { 44100, 48000, 88200, 96000, 176400, 192000 }; Params p; auto e = make (p, rates[it % 6]);
+            for (int i = 0; i < 700; ++i)
             {
-                const float x = 0.5f * std::sin (kTwoPi * 98.0f * t / fs) + 0.3f * std::sin (kTwoPi * 147.0f * t / fs);
-                L[(size_t) j] = R[(size_t) j] = x;
-            }
-            eng.process (L.data(), R.data(), block);
-            for (int j = 0; j < block; ++j) { if (! std::isfinite (L[(size_t) j])) finite = false; peak = std::max (peak, std::fabs (L[(size_t) j])); }
-        }
-        printf ("  %-8s crête %.2f %s\n", modeName (m), peak, finite ? "OK" : "NaN!");
-        if (! finite || peak > 8.0f) allOk = false;
-    }
-
-    // Démo audio : arpège synthétique pincé, chaque mode, fichiers WAV
-    printf ("\nRendu des démos WAV...\n");
-    for (int m = 0; m < 8; ++m)
-    {
-        Engine eng; Params p; p.mode = m; p.decay = 0.6f; p.level = 0.6f; eng.setParams (p); eng.prepare (fs);
-        const int len = fs * 7;
-        std::vector<float> L ((size_t) len, 0.0f), R ((size_t) len, 0.0f);
-        const float notes[] = { 98.0f, 146.8f, 196.0f, 246.9f, 293.7f, 392.0f };
-        for (int k = 0; k < 6; ++k)
-        {
-            const int start = (int) (k * 0.35f * fs);
-            for (int i = 0; i < fs * 2 && start + i < len; ++i)
-            {
-                const float t = (float) i / fs;
-                float v = 0;
-                for (int h = 1; h <= 6; ++h) v += std::sin (kTwoPi * notes[k] * h * t) / (float) (h * h);
-                v *= 0.25f * std::exp (-t * 3.0f);
-                L[(size_t) (start + i)] += v; R[(size_t) (start + i)] += v;
+                if (ud (rng) < 0.15f) p.mode = (int) (ud (rng) * 7.99f);
+                if (ud (rng) < 0.2f) p.decay = ud (rng); if (ud (rng) < 0.2f) p.tone = ud (rng); if (ud (rng) < 0.2f) p.level = ud (rng);
+                if (ud (rng) < 0.1f) p.preLong = ! p.preLong; if (ud (rng) < 0.1f) p.on = ! p.on; if (ud (rng) < 0.05f) p.spillover = ! p.spillover; if (ud (rng) < 0.2f) p.expression = ud (rng);
+                e->setParams (p); Stereo s ((size_t) (1 + (int) (ud (rng) * 900))); for (size_t k = 0; k < s.l.size(); ++k) { s.l[k] = 0.4f * nd (rng); s.r[k] = 0.4f * nd (rng); }
+                const Stereo d = s; run (*e, s, 4096); for (size_t k = 0; k < s.l.size(); ++k) { const float w = s.l[k] - d.l[k]; if (! std::isfinite (w)) ok = false; pk = std::max (pk, std::fabs (w)); }
             }
         }
-        for (int i = 0; i < len; i += block) eng.process (&L[(size_t) i], &R[(size_t) i], std::min (block, len - i));
-        writeWav (std::string ("demo_") + modeName (m) + ".wav", L, R, fs);
+        check (ok && pk <= 2.01f, str ("crete de la reverb %.2f", pk));
     }
-
-    // Footswitch + spillover : la queue doit continuer, puis couper sans spillover
-    {
-        Engine eng; Params p; p.mode = 1; p.decay = 0.8f; eng.setParams (p); eng.prepare (fs);
-        std::vector<float> L (fs, 0.0f), R (fs, 0.0f); L[0] = R[0] = 1;
-        eng.process (L.data(), R.data(), 4800);
-        p.on = false; p.spillover = true; eng.setParams (p);
-        eng.process (L.data() + 4800, R.data() + 4800, 9600);
-        float tail = 0; for (int i = 9600; i < 14400; ++i) tail = std::max (tail, std::fabs (L[(size_t) i]));
-        p.spillover = false; eng.setParams (p);
-        eng.process (L.data() + 14400, R.data() + 14400, 9600);
-        float after = 0; for (int i = 19200; i < 24000; ++i) after = std::max (after, std::fabs (L[(size_t) i]));
-        printf ("\nSpillover : queue après coupure %.4f (doit être > 0), sans spillover %.6f (doit être 0)\n", tail, after);
-        if (tail <= 0 || after > 1e-6f) allOk = false;
-    }
-
-    printf ("\n%s\n", allOk ? "TOUS LES TESTS OK" : "ECHEC");
-    return allOk ? 0 : 1;
+    printf (failures == 0 ? "\nTout est bon.\n" : "\n%d echec(s).\n", failures);
+    return failures == 0 ? 0 : 1;
 }
