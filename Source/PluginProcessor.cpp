@@ -309,12 +309,14 @@ void HolyverbAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
         state.setProperty (juce::String ("cc_") + learnDef (i).id, ccMap[i].load(), nullptr);
     state.setProperty ("midiFsMomentary", midiFsMomentary.load(), nullptr);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    ownSize.save (*xml);
     copyXmlToBinary (*xml, destData);
 }
 
 void HolyverbAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
+    if (xml != nullptr) ownSize.load (*xml);
     if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
     {
         auto tree = juce::ValueTree::fromXml (*xml);
