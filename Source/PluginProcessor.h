@@ -90,7 +90,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, le temps de la session
     // 0..N-1 = preset usine, puis userIndex / editedIndex / defaultIndex de NineHandsPresets.h
     std::atomic<int> currentPreset { NineHandsPresets::defaultIndex };
     std::atomic<int> presetCounter { 0 };          // pour afficher le nom du preset chargé
