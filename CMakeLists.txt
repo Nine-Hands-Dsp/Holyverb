@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Holyverb VERSION 1.10.0)
+project(Holyverb VERSION 1.11.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -87,5 +87,12 @@ target_link_libraries(Holyverb
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
 
-
-
+# Credits des mesures acoustiques (licence CC BY 4.0), joints au plugin : Holyverb.vst3/Contents/Resources/CREDITS.txt
+get_target_property(HOLYVERB_BUNDLE Holyverb_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+add_custom_command(TARGET Holyverb_VST3 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${HOLYVERB_BUNDLE}/Contents/Resources"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/CREDITS.txt" "${HOLYVERB_BUNDLE}/Contents/Resources/CREDITS.txt"
+    VERBATIM)
+if(APPLE)   # le contenu du bundle a change : signature ad hoc refaite
+    add_custom_command(TARGET Holyverb_VST3 POST_BUILD COMMAND codesign --force --sign - "${HOLYVERB_BUNDLE}" VERBATIM)
+endif()

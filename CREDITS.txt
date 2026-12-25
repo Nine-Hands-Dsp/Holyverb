@@ -1,0 +1,24 @@
+HOLYVERB - NINE HANDS | DSP
+Crédits des mesures acoustiques
+
+Le début de réverbération des modes CHURCH, HALL et ROOM vient de mesures acoustiques faites dans de vrais lieux.
+Elles sont publiées par la bibliothèque OpenAIR (www.openairlib.net), Audiolab, University of York,
+sous licence Creative Commons Attribution 4.0 International (CC BY 4.0) :
+https://creativecommons.org/licenses/by/4.0/
+
+CHURCH   York Minster (cathédrale de York)
+         Damian T. Murphy - Audiolab, University of York - www.openairlib.net
+         https://www.openair.hosted.york.ac.uk/?page_id=797
+
+HALL     St. Patrick's Church, Patrington (église St Patrick)
+         Aglaia Foteinou et Damian T. Murphy - Audiolab, University of York - www.openairlib.net
+         https://www.openair.hosted.york.ac.uk/?page_id=722
+
+ROOM     Stairway, University of York (cage d'escalier)
+         Simon Shelley - Audiolab, University of York - www.openairlib.net
+         https://www.openair.hosted.york.ac.uk/?page_id=678
+
+Modifications : le son direct est retiré ; seuls les premiers 225, 135 et 56 millisecondes sont gardés ;
+la couleur du haut-parleur de mesure est corrigée, les réflexions isolées sont adoucies, la gauche et la droite
+sont mises au même niveau ; conversion en 48 kHz, 16 bits. Les auteurs de ces mesures n'ont pas participé
+à ce plugin et ne le recommandent pas.

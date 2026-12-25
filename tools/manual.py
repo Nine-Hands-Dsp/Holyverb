@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import svgr
 SHOTS = sys.argv[1]
 OUT = sys.argv[2]
-VERSION = "1.9.0"
+VERSION = "1.11.0"
 TMP = os.path.join(os.path.dirname(os.path.abspath(OUT)), "_notice_tmp"); os.makedirs(TMP, exist_ok=True)
 FONTS = os.path.join(ROOT, "assets", "fonts")
 for n, f in (("Pop", "Poppins-Regular"), ("PopL", "Poppins-Light"), ("PopM", "Poppins-Medium"), ("PopB", "Poppins-Bold"),
@@ -130,10 +130,10 @@ def table(rows, widths, header=True, small=False):
 
 # ------------------------------------------------------------------ donnees (identiques au code livre)
 MODES = [  # mode, caractere, decay min -> max, pre-delay short / long, expression
-    ("CHURCH", "Immense nef de pierre : la reverb s'élève peu à peu derrière la note, longue, chaude et sombre. Pour les nappes et les accords tenus.", "2,5 à 12 s", "25 / 120 ms", "allonge la queue jusqu'à 20 s"),
-    ("PLATE", "Plaque de studio : attaque immédiate, brillante, queue soyeuse, sans écho distinct. Idéale pour le lead et le chant.", "0,6 à 7 s", "5 / 70 ms", "monte LEVEL jusqu'au maximum"),
-    ("HALL", "Salle de concert, ample et naturelle : les aigus s'éteignent avant les graves, comme dans un vrai lieu. Le réglage polyvalent.", "0,8 à 6 s", "10 / 80 ms", "monte LEVEL jusqu'au maximum"),
-    ("ROOM", "Pièce de studio avec premières réflexions : de l'air sans noyer le jeu.", "0,25 à 2,2 s", "2 / 40 ms", "monte LEVEL jusqu'au maximum"),
+    ("CHURCH", "Immense nef de pierre, celle de la cathédrale de York : l'espace s'ouvre dès la note, puis la queue s'étire, longue, chaude et sombre. Pour les nappes et les accords tenus.", "2,5 à 12 s", "25 / 120 ms", "allonge la queue jusqu'à 20 s"),
+    ("PLATE", "Plaque de studio : attaque immédiate et brillante, queue soyeuse, sans écho distinct ; les graves s'épanouissent quand DECAY s'allonge. Idéale pour le lead et le chant.", "0,6 à 7 s", "5 / 70 ms", "monte LEVEL jusqu'au maximum"),
+    ("HALL", "Grande salle ample et naturelle, au départ d'une vraie église de pierre : les aigus s'éteignent avant les graves. Le réglage polyvalent.", "0,8 à 6 s", "10 / 80 ms", "monte LEVEL jusqu'au maximum"),
+    ("ROOM", "Petit volume réel, vif et dense : de l'air autour du jeu, sans le noyer.", "0,25 à 2,2 s", "2 / 40 ms", "monte LEVEL jusqu'au maximum"),
     ("SHIMMER", "Reverb céleste : l'octave supérieure, juste sur les notes comme sur les accords, monte dans la queue et s'adoucit en s'élevant.", "1,5 à 15 s", "15 / 90 ms", "plus d'octave, queue jusqu'à 20 s"),
     ("LOFI", "Reverb « cassette » : bande étroite, légère ondulation, grain qui suit le jeu et silence propre.", "0,6 à 6 s", "8 / 60 ms", "allonge la queue jusqu'à 20 s"),
     ("MOD", "Grande salle doublée d'un ensemble de chorus large, qui ne désaccorde pas la queue.", "0,8 à 8 s", "12 / 80 ms", "modulation plus profonde, queue plus longue"),
@@ -160,8 +160,8 @@ f.append(P("1. Présentation", "h1"))
 f += [P("<b>HOLYVERB</b> est une pédale de reverb NINE HANDS | DSP : huit reverbs, "
         "de la petite pièce de studio jusqu'à la cathédrale, avec trois potards, un sélecteur de mode et deux inverseurs, comme sur une vraie pédale compacte."),
       P("Le <b>son direct n'est jamais touché</b> : la reverb est calculée à côté puis ajoutée par-dessus. LEVEL règle donc la quantité d'effet, pas le volume général. "
-        "Chaque mode a son propre caractère : premières réflexions d'un vrai lieu pour ROOM, HALL et CHURCH, attaque immédiate d'une tôle pour PLATE, rebonds de six ressorts pour SPRING, "
-        "octave polyphonique pour SHIMMER, ensemble de chorus pour MOD, bande et convertisseurs d'époque pour LOFI."),
+        "Chaque mode a son propre caractère : CHURCH, HALL et ROOM commencent dans de <b>vrais lieux</b> (la cathédrale de York, l'église St Patrick de Patrington et une cage d'escalier de l'université de York), PLATE a l'attaque immédiate d'une tôle, SPRING les rebonds de six ressorts, "
+        "SHIMMER une octave polyphonique, MOD un ensemble de chorus, LOFI la bande et les convertisseurs d'époque."),
       P("L'entrée est <b>stéréo</b> : un son placé à gauche garde sa place dans le début de la reverb, puis la queue s'ouvre sur toute la largeur. Les graves de la reverb restent au centre, pour une assise nette. "
         "Quand on change de mode ou de preset, la reverb précédente finit de résonner pendant que la nouvelle démarre.")]
 f.append(P("2. Installation", "h1"))
@@ -179,7 +179,7 @@ ov_rows = [["#", "Commande", "Rôle"],
    ["5", "Inverseur PRE DELAY", "En haut = LONG, en bas = SHORT."],
    ["6", "Inverseur TAILS", "En haut = TAILS (la queue continue en bypass), en bas = CUT."],
    ["7", "LED", "Bleue = effet actif, sa lueur suit la reverb ; éteinte = bypass."],
-   ["8", "Barre de presets / ligne d'état", "Au repos : flèches = preset précédent / suivant, clic sur le nom = menu des presets. Pendant un réglage : valeur en direct."],
+   ["8", "Barre de presets / ligne d'état", "Flèches = preset précédent / suivant, clic sur le nom = menu des presets. Pendant un réglage, la valeur en direct remplace le nom."],
    ["9", "Footswitch", "Effet actif / bypass."],
    ["10", "IN", "Jack d'entrée (mono ou stéréo)."],
    ["11", "OUT", "Jack de sortie (stéréo)."]]
@@ -188,7 +188,7 @@ ov = Table([[[img(annotated, 86 * mm), Spacer(1, 4 * mm), img(on_img, 60 * mm), 
 ov.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
 f.append(ov); f.append(PageBreak())
 f.append(P("4. Les commandes en détail", "h1"))
-f.append(KeepTogether([img(knobs_img, W * 0.80), Spacer(1, 2 * mm)]))
+f.append(KeepTogether([img(knobs_img, W * 0.70), Spacer(1, 2 * mm)]))
 for h, x in (("DECAY", "Durée de la queue de reverb. La plage dépend du mode (voir le tableau des modes) : de 0,25 s (ROOM au minimum) jusqu'à 15 s (SHIMMER au maximum)."),
              ("TONE", "À gauche, une reverb sombre et feutrée ; à droite, brillante et aérée. TONE agit aussi sur l'absorption des aigus à l'intérieur de la reverb : plus il est bas, plus les aigus meurent vite dans la queue."),
              ("LEVEL", "Quantité de reverb : <b>MIN</b> = muette, <b>midi</b> = reverb 6 dB sous le son direct, <b>MAX</b> = reverb 6 dB au-dessus. Un limiteur doux évite les crêtes trop fortes.")):
@@ -196,12 +196,12 @@ for h, x in (("DECAY", "Durée de la queue de reverb. La plage dépend du mode (
 f.append(P("MODE", "h2"))
 f.append(P("Sélecteur à 8 positions crantées, dans le sens des aiguilles d'une montre : CHURCH, PLATE, HALL, ROOM, SHIMMER, LOFI, MOD, SPRING. "
            "Le changement se fait sans clic : avec TAILS en haut, l'ancienne reverb finit de résonner pendant que la nouvelle démarre ; avec TAILS sur CUT, elle s'efface tout de suite."))
-f.append(KeepTogether([img(mode_img, W * 0.62), P("Sélecteur MODE sur HALL, puis sur SHIMMER.", "small")]))
+f.append(KeepTogether([img(mode_img, W * 0.56), P("Sélecteur MODE sur HALL, puis sur SHIMMER.", "small")]))
 f.append(P("Inverseurs PRE DELAY et TAILS", "h2"))
 f.append(P("<b>PRE DELAY</b> : en haut (<b>LONG</b>), la reverb arrive un peu après la note, l'attaque reste nette ; en bas (<b>SHORT</b>), elle colle à la note. On peut le basculer en jouant, sans glissement de hauteur. "
            "<b>TAILS</b> : en haut (<b>TAILS</b>), quand on coupe la pédale, la reverb finit de résonner naturellement ; en bas (<b>CUT</b>), elle s'arrête net. "
            "Un clic, ou la molette, fait basculer l'inverseur."))
-f.append(KeepTogether([img(sw_img, W * 0.50), P("PRE DELAY en bas (SHORT), PRE DELAY en haut (LONG), TAILS en haut.", "small")]))
+f.append(KeepTogether([img(sw_img, W * 0.42), P("PRE DELAY en bas (SHORT), PRE DELAY en haut (LONG), TAILS en haut.", "small")]))
 f.append(P("5. Les 8 modes", "h1"))
 f.append(table([["Mode", "Caractère", "DECAY", "Pré-délai S / L", "Pédale d'expression"]] + [[f"<b>{m}</b>", c, d, p, e] for m, c, d, p, e in MODES],
                [18 * mm, W - 18 * mm - 22 * mm - 27 * mm - 38 * mm, 22 * mm, 27 * mm, 38 * mm], small=True))
@@ -212,34 +212,36 @@ f += bullets(["<b>Footswitch</b> : il bascule dès l'appui et le bouton s'assomb
               "<b>LED</b> : bleue quand l'effet est actif, la façade autour reçoit sa lumière ; sa lueur respire avec la reverb. Elle s'allume et s'éteint en fondu.",
               "<b>Expression</b> : paramètre sans bouton, prévu pour une pédale d'expression MIDI (MIDI Learn ou automation). Son effet dépend du mode (dernière colonne du tableau). "
               "Astuce : en ROOM, HALL, SPRING ou PLATE, LEVEL au minimum et pédale d'expression = volume de reverb au pied. Charger un preset d'usine la remet à zéro."])
-f.append(P("7. MIDI", "h1"))
-f.append(P("Toutes les commandes se pilotent depuis un contrôleur MIDI (footswitchs, pédales d'expression, potards). Holyverb écoute tous les canaux MIDI. "
-           "<b>Aucun CC n'est assigné d'office</b> : vous choisissez chacun avec le <b>MIDI Learn</b>."))
-f.append(KeepTogether([table([["Commande", "Assignation", "Type"],
+f.append(KeepTogether([P("7. MIDI", "h1"),
+    P("Toutes les commandes se pilotent depuis un contrôleur MIDI (footswitchs, pédales d'expression, potards). Holyverb écoute tous les canaux MIDI. "
+           "<b>Aucun CC n'est assigné d'office</b> : vous choisissez chacun avec le <b>MIDI Learn</b>."),
+    table([["Commande", "Assignation", "Type"],
     ["Decay, Tone, Level", "MIDI Learn", "Continu (0-127 = toute la course)"], ["Mode", "MIDI Learn", "8 zones égales sur 0-127"],
     ["Pre-delay, Tails", "MIDI Learn", "Bascule : 64 ou plus = en haut"],
     ["Bypass (footswitch)", "MIDI Learn", "À accrochage : 64 ou plus = effet actif, moins de 64 = bypass"],
     ["Expression", "MIDI Learn", "Continu"]], [36 * mm, 26 * mm, W - 62 * mm])]))
 f.append(Spacer(1, 2 * mm))
-f += bullets(["<b>MIDI Learn</b> : clic droit sur une commande &gt; <b>MIDI Learn: &lt;nom&gt;</b>, puis bougez la pédale ou appuyez sur le bouton MIDI. La ligne d'état affiche <b>MIDI LEARN  Decay</b>, puis confirme pendant 2 secondes, par ex. <b>Decay = CC 64</b>. Un CC déjà utilisé par une autre commande passe à la nouvelle. <b>Clear MIDI</b> retire une assignation, <b>Cancel MIDI learn</b> annule l'attente. Clic droit sur la façade &gt; <b>MIDI</b> : la liste de toutes les commandes avec leur CC (c'est là que s'apprend l'Expression), et <b>Clear all MIDI assignments</b> pour tout retirer.",
+f += bullets(["<b>MIDI Learn</b> : clic droit sur une commande &gt; <b>MIDI Learn: &lt;nom&gt;</b>, puis bougez la pédale ou appuyez sur le bouton MIDI. La ligne d'état affiche <b>MIDI LEARN  Decay</b>, puis confirme pendant 2 secondes, par ex. <b>Decay = CC 64</b>. Un CC déjà utilisé par une autre commande passe à la nouvelle. <b>Clear MIDI</b> retire une assignation, <b>Cancel MIDI Learn</b> annule l'attente. Clic droit sur la façade &gt; <b>MIDI</b> : la liste de toutes les commandes avec leur CC (c'est là que s'apprend l'Expression), et <b>Clear All MIDI Assignments</b> pour tout retirer.",
               "Tous les paramètres sont aussi automatisables dans le DAW."])
 f.append(P("8. Fenêtre, presets et ligne d'état", "h1"))
-f.append(P("Holyverb utilise le format pédale simple : la fenêtre s'ouvre à <b>60 %</b> et ne peut jamais être réduite en dessous. Clic droit &gt; <b>Plugin size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b> ; "
-           "<b>Default size</b>, dans le même menu, choisit la taille d'ouverture : c'est elle qui revient à chaque ouverture d'un projet ou d'un preset. Le coin en bas à droite agrandit la fenêtre jusqu'à 150 %, proportions conservées. "
-           "Clic droit &gt; <b>Glow intensity</b> dose le halo de la LED sur la façade : 25, 50, 75 ou 100 %. Tous les menus s'ouvrent là où vous cliquez."))
-wt = Table([[[P("La <b>barre de presets</b> et la <b>ligne d'état</b> partagent la même pastille. Au repos, elle affiche le preset en cours (ou <i>Edited</i>) et l'état du bypass. "
-                "Dès qu'un réglage bouge (souris, molette, automation, MIDI), la ligne d'état prend sa place avec la valeur en direct (ex. <i>Decay 64 %</i>, <i>Mode Hall</i>) et les messages du MIDI Learn ; "
-                "elle s'efface 2,5 s après le dernier mouvement. Un clic sur la pastille fait revenir la barre de presets tout de suite.")],
+f.append(P("Holyverb utilise le format pédale simple : la fenêtre s'ouvre à <b>60 %</b> et ne peut jamais être réduite en dessous. Clic droit &gt; <b>Plugin Size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b>, pour cette fenêtre et pendant la session. "
+           "<b>Default Size</b>, dans le même menu, choisit la taille de toutes les fenêtres de Holyverb : elle est gardée quand on rouvre un projet, une chaîne ou un preset. Le coin en bas à droite agrandit la fenêtre jusqu'à 150 %, proportions conservées. "
+           "Clic droit &gt; <b>Glow Intensity</b> dose le halo de la LED sur la façade : 25, 50, 75 ou 100 %. Les menus du clic droit s'ouvrent là où vous cliquez."))
+wt = Table([[[P("La <b>barre de presets</b> affiche toujours le nom du dernier preset chargé, suivi de <b>*</b> dès qu'un réglage a changé, et l'état du bypass. "
+                "Quand un réglage bouge (souris, molette, automation, MIDI), la <b>ligne d'état</b> remplace le nom entre les flèches : valeur en direct (ex. <i>Decay 64 %</i>, <i>Mode Hall</i>) ou message du MIDI Learn. "
+                "Le nom revient 2,5 s après le dernier mouvement, ou tout de suite d'un clic.")],
              [img(bar_img, 66 * mm), P("Au repos (presets), puis pendant un réglage.", "small")]]], colWidths=[W - 70 * mm, 70 * mm])
-wt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
+wt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 6)]))
 f.append(wt)
 f.append(P("Presets", "h2"))
-f.append(P("Flèches de la barre, clic sur son nom, clic droit n'importe où, ou menu de presets du DAW (les 14 presets d'usine y apparaissent). Clic droit &gt; <b>Save user preset</b> enregistre jusqu'à 9 presets personnels, <b>Load user preset</b> les rappelle ; les réglages en cours sont aussi sauvegardés avec le projet."))
+f.append(P("Les flèches parcourent les presets d'usine, puis les vôtres. Un clic sur la barre, ou un clic droit, ouvre <b>Factory Presets</b> (les 14 presets d'usine, visibles aussi dans le menu de presets du DAW), <b>Load User Preset</b>, <b>Save User Preset</b> et <b>Preset Folder</b>."))
+f.append(P("Vos presets sont des fichiers, autant que vous voulez, rangés dans <b>Documents\\Nine Hands DSP\\Holyverb\\Presets</b> ; un sous-dossier devient un sous-menu. <b>Preset Folder</b> sert à choisir un autre dossier (<b>Choose Folder...</b>), un dossier commun à toutes les pédales (<b>One Folder For All Pedals...</b>), "
+           "à ouvrir le dossier, à revenir à celui d'origine ou à supprimer un preset. Les anciens presets User 1 à 9 y sont repris automatiquement. Les réglages en cours sont aussi sauvegardés avec le projet."))
 rows = [["#", "Preset", "Mode", "Decay · Tone · Level (%)", "Pré-délai", "Description"]]
 for i, (n, m, d, t_, l, pl, ds) in enumerate(FACTORY):
     rows.append([str(i + 1), f"<b>{n}</b>", m, f"{d} · {t_} · {l}", "Long" if pl else "Short", ds])
-f.append(table(rows, [7 * mm, 29 * mm, 18 * mm, 25 * mm, 18 * mm, W - 97 * mm], small=True))
-f.append(P("TAILS est en haut sur tous les presets d'usine.", "small"))
+f.append(KeepTogether([table(rows, [7 * mm, 29 * mm, 18 * mm, 25 * mm, 18 * mm, W - 97 * mm], small=True),
+                       P("TAILS est en haut sur tous les presets d'usine.", "small")]))
 f.append(P("9. Conseils d'utilisation", "h1"))
 f += bullets(["Dans Reaper, placez Holyverb <b>après</b> votre simulateur d'ampli (Ampire puis Impulse pour le baffle) pour une reverb « studio » large et propre ; <b>avant</b> l'ampli, elle sonne comme une pédale branchée dans l'ampli, plus brute.",
               "<b>Rythmique</b> : ROOM ou PLATE, DECAY vers 10 h, LEVEL vers 10 h, PRE DELAY SHORT. <b>Lead</b> : HALL ou PLATE, DECAY à midi, PRE DELAY LONG.",
@@ -250,8 +252,12 @@ f.append(KeepTogether([P("10. Caractéristiques techniques", "h1"), table([
     ["Modes", "Church, Plate, Hall, Room, Shimmer, Lofi, Mod, Spring"], ["Queue maximale", "20 s (Church, Lofi, Shimmer avec l'expression à fond)"],
     ["Paramètres", "Decay, Tone, Level, Mode, Pre-Delay, Expression, On, Tails (tous automatisables)"],
     ["MIDI", "tous les canaux ; MIDI Learn sur les 8 commandes (rien d'assigné par défaut)"],
-    ["Fenêtre", "Plugin size 60 % / 75 % / 100 %, jusqu'à 150 %, jamais sous 60 %"]],
+    ["Fenêtre", "Plugin Size 60 % / 75 % / 100 %, jusqu'à 150 %, jamais sous 60 %"]],
     [30 * mm, W - 30 * mm], header=False, small=True)]))
+f.append(KeepTogether([P("Crédits", "h2"), P("Le début de réverbération des modes CHURCH, HALL et ROOM vient de mesures acoustiques de la bibliothèque OpenAIR "
+    "(www.openairlib.net, Audiolab, University of York), sous licence Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0) : York Minster (Damian T. Murphy), "
+    "St. Patrick's Church, Patrington (Aglaia Foteinou, Damian T. Murphy) et Stairway, University of York (Simon Shelley). Elles ont été raccourcies et retouchées pour le plugin ; "
+    "leurs auteurs n'y sont pas associés. Le détail et les liens sont dans CREDITS.txt, livré avec le plugin.", "small")]))
 
 def deco(c, doc):
     c.saveState()

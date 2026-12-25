@@ -1,5 +1,14 @@
 # Holyverb - historique des modifications
 
+## 1.11.0 (25 déc. 2026)
+- CHURCH, HALL et ROOM : le début de la reverb est maintenant celui de vrais lieux (la cathédrale de York, l'église St Patrick de Patrington et une cage d'escalier de l'université de York). L'espace est là dès la note, le jeu reste plus lisible, et la queue prend le relais sans couture.
+- CHURCH, HALL et ROOM : les aigus s'éteignent comme dans un vrai lieu, même sur les longues queues ; les graves sont mieux centrés et la reverb se tient mieux en mono.
+- PLATE : attaque plus présente ; quand on monte DECAY, les aigus restent soyeux et les graves s'épanouissent, comme sur une vraie plaque de studio.
+- DECAY : plus aucun bruit parasite quand on le bouge en jouant (potard, automation, pédale d'expression).
+- SHIMMER, MOD, LOFI et SPRING : même son qu'avant.
+- Mêmes commandes, mêmes presets, mêmes durées et mêmes niveaux.
+- CREDITS.txt : auteurs et licence des mesures faites dans les lieux réels.
+
 ## 1.10.0 (25 déc. 2026)
 - Presets dans un dossier : Load User Preset, Save User Preset et Preset Folder (clic sur la barre de presets ou clic droit) enregistrent et chargent autant de presets que voulu dans le dossier choisi, sous-dossiers compris. Un dossier par pédale, ou un seul pour toutes les pédales.
 - Les anciens presets User 1 à 9 sont repris automatiquement dans ce dossier.

@@ -99,7 +99,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "Holyverb $TAG" --notes "Copier Holyverb.vst3 dans C:\Program Files\Common Files\VST3 (Windows) ou ~/Library/Audio/Plug-Ins/VST3 (macOS)."
+            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "Holyverb $TAG" --notes "Copier Holyverb.vst3 dans C:\Program Files\Common Files\VST3 (Windows) ou ~/Library/Audio/Plug-Ins/VST3 (macOS). Mesures acoustiques : OpenAIR, University of York (CC BY 4.0), voir CREDITS.txt."
           fi
 
   release-mac:
@@ -142,5 +142,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "Holyverb $TAG" --notes "Copier Holyverb.vst3 dans C:\Program Files\Common Files\VST3 (Windows) ou ~/Library/Audio/Plug-Ins/VST3 (macOS)."
+            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "Holyverb $TAG" --notes "Copier Holyverb.vst3 dans C:\Program Files\Common Files\VST3 (Windows) ou ~/Library/Audio/Plug-Ins/VST3 (macOS). Mesures acoustiques : OpenAIR, University of York (CC BY 4.0), voir CREDITS.txt."
           fi

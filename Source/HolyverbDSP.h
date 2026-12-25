@@ -16,6 +16,7 @@
 #include <cstring>
 #include <cstdint>
 #include <algorithm>
+#include "RealSpaces.h"
 
 #if (defined (__SSE2__) || defined (_M_X64)) && ! defined (HV_NO_SSE)
  #include <emmintrin.h>
@@ -322,6 +323,7 @@ public:
         {
             const float t = len[i] / fs * ln10;
             gMid[i] = std::exp (-aMid * t);
+            if (! modInit) gNow[i] = gMid[i];
             shelfLow  (0, i, std::exp (-0.5f * (aLow - aMid) * t), kl);
             shelfHigh (1, i, std::exp (-0.5f * (aHigh - aMid) * t), kh);
             shelfHigh (2, i, std::exp (-0.5f * (aAir - aHigh) * t), ka);
@@ -351,7 +353,9 @@ public:
         // pertes : 4 lignes x 4 echantillons a la fois
         for (int i = 0; i < N; i += 4)
         {
-            const F4 g = F4::load (gMid + i);
+            F4 g = F4::load (gNow + i);                       // DECAY en mouvement : les pertes glissent d'une trame a l'autre, sans marche
+            const F4 dg = (F4::load (gMid + i) - g) * F4 (1.0f / (float) kFrame);
+            F4::load (gMid + i).store (gNow + i);
             F4 b0[3], b1[3], a1[3], xs[3], ys[3];
             for (int s = 0; s < 3; ++s)
             {
@@ -364,6 +368,7 @@ public:
                 transpose4 (v[0], v[1], v[2], v[3]);
                 for (int q = 0; q < 4; ++q)
                 {
+                    g = g + dg;
                     F4 u = v[q] * g;
                     for (int s = 0; s < 3; ++s)
                     {
@@ -461,7 +466,7 @@ private:
     bool modInit = false;
     Ring ring[N];
     int baseInt[N] {};
-    alignas (16) float gMid[N] {}, cb0[3][N] {}, cb1[3][N] {}, ca1[3][N] {}, x1[3][N] {}, y1[3][N] {};
+    alignas (16) float gMid[N] {}, gNow[N] {}, cb0[3][N] {}, cb1[3][N] {}, ca1[3][N] {}, x1[3][N] {}, y1[3][N] {};
     float len[N] {}, off[N] {}, ph1[N] {}, ph2[N] {}, rate1[N] {}, rate2[N] {}, inSign[N] {}, fbSign[N] {}, outL[N] {}, outR[N] {};
 };
 
@@ -568,6 +573,294 @@ private:
     Ring ring[2];
     int del[2][12] {};
     float g[2][12] {}, z[2] {};
+};
+
+//==============================================================================
+// Transformee de Fourier complexe sur place (parties reelle et imaginaire separees), taille puissance de 2.
+// Sens inverse : echanger re et im.
+class Fft
+{
+public:
+    void prepare (int size)
+    {
+        n = size; rev.resize ((size_t) n); c.assign ((size_t) n, 0.0f); s.assign ((size_t) n, 0.0f);
+        int bits = 0; while ((1 << bits) < n) ++bits;
+        for (int i = 0; i < n; ++i) { int r = 0; for (int b = 0; b < bits; ++b) if (i & (1 << b)) r |= 1 << (bits - 1 - b); rev[(size_t) i] = r; }
+        for (int h = 4; h < n; h <<= 1)
+            for (int k = 0; k < h; ++k) { const double a = -3.14159265358979323846 * k / h; c[(size_t) (h + k)] = (float) std::cos (a); s[(size_t) (h + k)] = (float) std::sin (a); }
+    }
+    void run (float* re, float* im) const
+    {
+        for (int i = 0; i < n; ++i) { const int j = rev[(size_t) i]; if (j > i) { std::swap (re[i], re[j]); std::swap (im[i], im[j]); } }
+        for (int i = 0; i < n; i += 4)                                // deux premiers etages
+        {
+            const float a = re[i] + re[i + 1], b = re[i] - re[i + 1], e = re[i + 2] + re[i + 3], f = re[i + 2] - re[i + 3];
+            const float p = im[i] + im[i + 1], q = im[i] - im[i + 1], u = im[i + 2] + im[i + 3], v = im[i + 2] - im[i + 3];
+            re[i] = a + e; re[i + 2] = a - e; re[i + 1] = b + v; re[i + 3] = b - v;
+            im[i] = p + u; im[i + 2] = p - u; im[i + 1] = q - f; im[i + 3] = q + f;
+        }
+        for (int h = 4; h < n; h <<= 1)
+        {
+            const float *cc = c.data() + h, *ss = s.data() + h;
+            for (int i = 0; i < n; i += h << 1)
+            {
+                float *r0 = re + i, *r1 = r0 + h, *i0 = im + i, *i1 = i0 + h;
+                for (int k = 0; k < h; k += 4)
+                {
+                    const F4 w = F4::load (cc + k), z = F4::load (ss + k), a = F4::load (r1 + k), b = F4::load (i1 + k);
+                    const F4 tr = a * w - b * z, ti = a * z + b * w, p = F4::load (r0 + k), q = F4::load (i0 + k);
+                    (p + tr).store (r0 + k); (q + ti).store (i0 + k); (p - tr).store (r1 + k); (q - ti).store (i1 + k);
+                }
+            }
+        }
+    }
+    int size() const { return n; }
+private:
+    int n = 0;
+    std::vector<int> rev;
+    std::vector<float> c, s;
+};
+
+//==============================================================================
+// Lieux reels : le debut de reverberation mesure sur place (une cathedrale, une eglise, une cage d'escalier),
+// ramene a la frequence du DAW et decoupe en partitions : 32 echantillons au debut (aucun retard ajoute), plus longues ensuite.
+struct Space
+{
+    int headParts = 0, tailParts = 0;
+    float tRef = 1.0f;                                       // duree naturelle du lieu (s)
+    std::vector<float> head, tail;                           // spectres : pour chaque partition, L re, L im, R re, R im
+};
+
+class SpaceBank
+{
+public:
+    static constexpr int kHead = 2 * kFrame, kHeadBins = 36; // 33 raies, arrondi a 4
+    int block = 256, tailBins = 260;
+    Fft fftHead, fftTail;
+
+    void prepare (float fs)
+    {
+        if (std::fabs (fs - rate) < 0.01f) return;            // deja pret pour cette frequence
+        rate = fs;
+        block = fs > 120000.0f ? 1024 : (fs > 60000.0f ? 512 : 256);
+        tailBins = block + 4;
+        fftHead.prepare (kHead); fftTail.prepare (2 * block);
+        maxTail = 0;
+        for (int i = 0; i < realspaces::count; ++i)
+        {
+            const realspaces::Data& d = realspaces::data (i);
+            Space& s = space[i];
+            const int n = (int) std::ceil ((double) d.length * fs / 48000.0);
+            std::vector<float> h[2];
+            for (int c = 0; c < 2; ++c) h[c] = resample (c == 0 ? d.left : d.right, d.length, n, fs, d.scale);
+            s.tRef = d.t60;
+            const int headLen = 2 * block;
+            s.headParts = std::min (headLen, n + kFrame - 1) / kFrame;
+            s.tailParts = std::max (0, (n - headLen + block - 1) / block);
+            maxTail = std::max (maxTail, s.tailParts);
+            s.head = spectra (fftHead, h, 0, kFrame, s.headParts, kHeadBins);
+            s.tail = spectra (fftTail, h, headLen, block, s.tailParts, tailBins);
+        }
+    }
+    int maxTailParts() const { return maxTail; }
+    int headPartsMax() const { return 2 * block / kFrame; }
+    const Space& get (int i) const { return space[i]; }
+
+    // deux signaux reels en une seule transformee
+    static void split (const float* zr, const float* zi, int n, float* o, int bins)
+    {
+        float *lr = o, *li = o + bins, *rr = o + 2 * bins, *ri = o + 3 * bins;
+        for (int k = 0; k <= n / 2; ++k)
+        {
+            const int m = (n - k) & (n - 1);
+            lr[k] = 0.5f * (zr[k] + zr[m]); li[k] = 0.5f * (zi[k] - zi[m]);
+            rr[k] = 0.5f * (zi[k] + zi[m]); ri[k] = 0.5f * (zr[m] - zr[k]);
+        }
+        for (int k = n / 2 + 1; k < bins; ++k) lr[k] = li[k] = rr[k] = ri[k] = 0.0f;
+    }
+    static void join (const float* y, int bins, int n, float* zr, float* zi)
+    {
+        const float *lr = y, *li = y + bins, *rr = y + 2 * bins, *ri = y + 3 * bins;
+        for (int k = 0; k <= n / 2; ++k)
+        {
+            const int m = (n - k) & (n - 1);
+            const float a = lr[k], b = li[k], c = rr[k], d = ri[k];
+            zr[k] = a - d; zi[k] = b + c;
+            if (m != k) { zr[m] = a + d; zi[m] = c - b; }
+        }
+    }
+
+private:
+    static std::vector<float> resample (const int16_t* x, int len, int n, float fs, float scale)
+    {
+        std::vector<float> y ((size_t) n, 0.0f);
+        if (std::fabs (fs - 48000.0f) < 0.5f) { for (int i = 0; i < std::min (n, len); ++i) y[(size_t) i] = (float) x[i] * scale; return y; }
+        const double r = 48000.0 / (double) fs, fc = std::min (1.0, 1.0 / r) * 0.985, half = 48.0 / fc, beta = 9.0;
+        auto bessel = [] (double v) { double s = 1.0, t = 1.0; for (int k = 1; k < 40; ++k) { t *= (v / (2.0 * k)) * (v / (2.0 * k)); s += t; if (t < 1.0e-12 * s) break; } return s; };
+        const double i0 = bessel (beta);
+        // fenetre x sinus cardinal, tabulee (256 points par echantillon)
+        const int res = 256, tn = (int) (half * res) + 3;
+        std::vector<double> tab ((size_t) tn);
+        for (int i = 0; i < tn; ++i)
+        {
+            const double t = (double) i / res, q = t / half, a = 3.14159265358979323846 * fc * t;
+            tab[(size_t) i] = q >= 1.0 ? 0.0 : fc * (i == 0 ? 1.0 : std::sin (a) / a) * bessel (beta * std::sqrt (1.0 - q * q)) / i0;
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            const double t = i * r;
+            const int a = std::max (0, (int) std::ceil (t - half)), b = std::min (len - 1, (int) std::floor (t + half));
+            double acc = 0.0;
+            for (int k = a; k <= b; ++k)
+            {
+                const double u = std::fabs (t - k) * res; const int j = (int) u; const double f = u - j;
+                if (j + 1 < tn) acc += x[k] * (tab[(size_t) j] + f * (tab[(size_t) j + 1] - tab[(size_t) j]));
+            }
+            y[(size_t) i] = (float) (acc * r * scale);
+        }
+        return y;
+    }
+    static std::vector<float> spectra (const Fft& f, const std::vector<float> (&h)[2], int from, int step, int parts, int bins)
+    {
+        const int n = f.size(), len = (int) h[0].size();
+        std::vector<float> out ((size_t) (parts * 4 * bins + 4), 0.0f), re ((size_t) n), im ((size_t) n);
+        for (int p = 0; p < parts; ++p)
+        {
+            std::fill (re.begin(), re.end(), 0.0f); std::fill (im.begin(), im.end(), 0.0f);
+            for (int k = 0; k < step; ++k) { const int j = from + p * step + k; if (j < len) { re[(size_t) k] = h[0][(size_t) j] / (float) n; im[(size_t) k] = h[1][(size_t) j] / (float) n; } }
+            f.run (re.data(), im.data());
+            split (re.data(), im.data(), n, out.data() + p * 4 * bins, bins);
+        }
+        return out;
+    }
+    Space space[realspaces::count];
+    float rate = 0.0f;
+    int maxTail = 0;
+};
+
+// Convolution d'une voix avec un lieu. Le travail des longues partitions est reparti sur toutes les trames.
+class SpaceField
+{
+public:
+    static int memoryFor (const SpaceBank& b) { return b.headPartsMax() * 4 * SpaceBank::kHeadBins + (b.maxTailParts() + 1) * 4 * b.tailBins + 8 * b.tailBins + 4 * b.block + 2 * b.block + 64; }
+    float* attach (float* mem, const SpaceBank* b)
+    {
+        bank = b; float* p = mem;
+        hx = p; p += b->headPartsMax() * 4 * SpaceBank::kHeadBins;
+        tx = p; p += (b->maxTailParts() + 1) * 4 * b->tailBins;
+        acc = p; p += 8 * b->tailBins;
+        hist = p; p += 4 * b->block;
+        out = p; p += 2 * b->block;
+        zr.assign ((size_t) (2 * b->block), 0.0f); zi.assign ((size_t) (2 * b->block), 0.0f);
+        gain.assign ((size_t) (b->headPartsMax() + b->maxTailParts() + 1), 1.0f); gA = gB = gH = gain;
+        return mem + memoryFor (*b);
+    }
+    void configure (int which)                               // la memoire est deja a zero
+    {
+        sp = &bank->get (which); hPos = tPos = 0; fr = 0; fading = moved = false; first = true;
+        std::memset (prev, 0, sizeof (prev));
+    }
+    // DECAY : l'enveloppe du lieu se resserre ou s'allonge avec la queue
+    void setDecay (float t60, float fs)
+    {
+        const float a = -3.0f * (1.0f / std::max (0.05f, t60) - 1.0f / sp->tRef);
+        const int nh = sp->headParts, h0 = bank->headPartsMax();
+        for (int p = 0; p < nh; ++p) gain[(size_t) p] = std::pow (10.0f, a * ((float) p + 0.5f) * (float) kFrame / fs);
+        for (int p = 0; p < sp->tailParts; ++p) gain[(size_t) (h0 + p)] = std::pow (10.0f, a * (2.0f + (float) p + 0.5f) * (float) bank->block / fs);
+        if (first) { gA = gB = gH = gain; first = false; } else moved = true;
+    }
+    void process (const float* inL, const float* inR, float* outL, float* outR)
+    {
+        const int B = bank->block, F = B / kFrame, tb = bank->tailBins, h0 = bank->headPartsMax();
+        alignas (16) float r[64], i[64], in[2][kFrame];
+        for (int k = 0; k < kFrame; k += 4)                       // un quart de l'autre cote, comme dans un vrai lieu
+        {
+            const F4 a = F4::load (inL + k), b = F4::load (inR + k), d = (b - a) * F4 (0.25f);
+            (a + d).store (in[0] + k); (b - d).store (in[1] + k);
+        }
+        // debut : partitions d'une trame
+        std::memcpy (r, prev[0], sizeof (prev[0])); std::memcpy (r + kFrame, in[0], sizeof (in[0]));
+        std::memcpy (i, prev[1], sizeof (prev[1])); std::memcpy (i + kFrame, in[1], sizeof (in[1]));
+        std::memcpy (prev, in, sizeof (prev));
+        bank->fftHead.run (r, i);
+        const int nh = sp->headParts, hs = 4 * SpaceBank::kHeadBins;
+        SpaceBank::split (r, i, 64, hx + hPos * hs, SpaceBank::kHeadBins);
+        alignas (16) float y[4 * SpaceBank::kHeadBins]; std::memset (y, 0, sizeof (y));
+        for (int p = 0; p < nh; ++p) { int q = hPos - p; if (q < 0) q += nh; mac (y, hx + q * hs, sp->head.data() + p * hs, SpaceBank::kHeadBins, gain[(size_t) p]); }
+        SpaceBank::join (y, SpaceBank::kHeadBins, 64, r, i);
+        bank->fftHead.run (i, r);                                  // sens inverse
+        std::memcpy (outL, r + kFrame, sizeof (float) * kFrame); std::memcpy (outR, i + kFrame, sizeof (float) * kFrame);
+        if (moved)                                                  // DECAY en mouvement : fondu entre l'ancienne enveloppe et la nouvelle
+        {
+            std::memset (y, 0, sizeof (y));
+            for (int p = 0; p < nh; ++p) { int q = hPos - p; if (q < 0) q += nh; mac (y, hx + q * hs, sp->head.data() + p * hs, SpaceBank::kHeadBins, gH[(size_t) p]); }
+            SpaceBank::join (y, SpaceBank::kHeadBins, 64, r, i);
+            bank->fftHead.run (i, r);
+            for (int k = 0; k < kFrame; ++k) { const float m = ((float) k + 0.5f) * (1.0f / (float) kFrame); outL[k] = r[kFrame + k] + m * (outL[k] - r[kFrame + k]); outR[k] = i[kFrame + k] + m * (outR[k] - i[kFrame + k]); }
+            for (int p = 0; p < nh; ++p) gH[(size_t) p] = gain[(size_t) p];
+            moved = false;
+        }
+        if (++hPos >= nh) hPos = 0;
+
+        // suite : partitions longues
+        const int P = sp->tailParts;
+        if (P > 0)
+        {
+            const int ts = 4 * tb;
+            if (fr == 0)
+            {
+                std::memcpy (zr.data(), hist, sizeof (float) * (size_t) (2 * B)); std::memcpy (zi.data(), hist + 2 * B, sizeof (float) * (size_t) (2 * B));
+                bank->fftTail.run (zr.data(), zi.data());
+                SpaceBank::split (zr.data(), zi.data(), 2 * B, tx + tPos * ts, tb);
+                cur = tPos; if (++tPos >= P) tPos = 0;
+                std::memmove (hist, hist + B, sizeof (float) * (size_t) B); std::memmove (hist + 2 * B, hist + 3 * B, sizeof (float) * (size_t) B);
+                std::memset (acc, 0, sizeof (float) * (size_t) (2 * ts));
+                gA = gB; gB = gain; fading = false;
+                for (int p = 0; p < P; ++p) if (std::fabs (gA[(size_t) (h0 + p)] - gB[(size_t) (h0 + p)]) > 1.0e-4f * gB[(size_t) (h0 + p)]) { fading = true; break; }
+            }
+            for (int k = 0; k < kFrame; ++k) { outL[k] += out[fr * kFrame + k]; outR[k] += out[B + fr * kFrame + k]; }
+            std::memcpy (hist + B + fr * kFrame, in[0], sizeof (in[0])); std::memcpy (hist + 3 * B + fr * kFrame, in[1], sizeof (in[1]));
+            for (int p = fr * P / F; p < (fr + 1) * P / F; ++p)
+            {
+                int q = cur - p; if (q < 0) q += P;
+                mac (acc, tx + q * ts, sp->tail.data() + p * ts, tb, gB[(size_t) (h0 + p)]);
+                if (fading) mac (acc + ts, tx + q * ts, sp->tail.data() + p * ts, tb, gA[(size_t) (h0 + p)]);
+            }
+            if (++fr >= F)
+            {
+                fr = 0;
+                inverse (acc, tb); std::memcpy (out, zr.data() + B, sizeof (float) * (size_t) B); std::memcpy (out + B, zi.data() + B, sizeof (float) * (size_t) B);
+                if (fading)                                          // DECAY en mouvement : fondu entre l'ancienne enveloppe et la nouvelle
+                {
+                    inverse (acc + ts, tb);
+                    for (int k = 0; k < B; ++k) { const float m = ((float) k + 0.5f) / (float) B; out[k] = zr[(size_t) (B + k)] + m * (out[k] - zr[(size_t) (B + k)]); out[B + k] = zi[(size_t) (B + k)] + m * (out[B + k] - zi[(size_t) (B + k)]); }
+                }
+            }
+        }
+    }
+private:
+    void inverse (const float* a, int bins) { SpaceBank::join (a, bins, bank->fftTail.size(), zr.data(), zi.data()); bank->fftTail.run (zi.data(), zr.data()); }
+    static inline void mac (float* y, const float* x, const float* h, int bins, float g)
+    {
+        const F4 gg (g);
+        for (int c = 0; c < 2; ++c)
+        {
+            float *yr = y + 2 * c * bins, *yi = yr + bins;
+            const float *xr = x + 2 * c * bins, *xi = xr + bins, *hr = h + 2 * c * bins, *hi = hr + bins;
+            for (int k = 0; k < bins; k += 4)
+            {
+                const F4 a = F4::load (xr + k), b = F4::load (xi + k), p = F4::load (hr + k), q = F4::load (hi + k);
+                (F4::load (yr + k) + (a * p - b * q) * gg).store (yr + k);
+                (F4::load (yi + k) + (a * q + b * p) * gg).store (yi + k);
+            }
+        }
+    }
+    const SpaceBank* bank = nullptr; const Space* sp = nullptr;
+    float *hx = nullptr, *tx = nullptr, *acc = nullptr, *hist = nullptr, *out = nullptr;
+    std::vector<float> zr, zi, gain, gA, gB, gH;
+    float prev[2][kFrame] {};
+    int hPos = 0, tPos = 0, cur = 0, fr = 0;
+    bool fading = false, moved = false, first = true;
 };
 
 //==============================================================================
@@ -855,21 +1148,25 @@ struct ModeTuning
     float hpHz, bellHz, bellQ, bellDb, shelfHz, shelfDb; // couleur
     float toneLo, toneHi;                                // coupure de TONE (Hz)
     float gainDb, comp;                                  // niveau, compensation du niveau avec DECAY
+    int   real = -1; float dbReal = -90.0f;              // lieu reel (debut de reverberation), niveau
+    float tHi = 0.0f, tAir = 0.0f;                       // absorption propre aux aigus et a l'air (s) : la meme quelle que soit la duree
+    float lowRise = 0.0f;                                // les graves s'allongent avec la duree (plaque)
 };
 
 inline const ModeTuning& modeTuning (int m)
 {
     static const ModeTuning t[8] = {
         // lignes (ms), germe, { diffusion (ms) }, reflexions, attaque, montee, queue (dB), motif, echelle, coupure des reflexions, grave, f grave,
-        // aigu TONE 0, aigu TONE 1, f aigu, air TONE 0, air TONE 1, f air, mouvement (ms, Hz), passe-haut, cloche (Hz, Q, dB), plateau (Hz, dB), TONE 0, TONE 1 (Hz), niveau (dB), compensation
-        {  7.5f,  74.0f, 24, {  1.7f,  4.3f,  8.9f,  14.0f },  -3.0f,  -6.0f, -3.0f, 0.0f, 0, 1.0f, 6500.0f, 0.95f, 220.0f, 0.45f, 0.95f, 4200.0f, 0.22f, 0.60f, 10000.0f, 0.28f, 0.70f,  85.0f, 320.0f, 0.8f, -2.0f, 9000.0f, 0.0f, 2500.0f, 18000.0f, -3.2f, 0.05f }, // Room
-        { 27.0f, 110.0f,  8, {  7.0f, 17.0f, 33.0f,  58.0f }, -10.0f, -11.0f, -1.5f, 0.0f, 1, 1.0f, 5200.0f, 1.08f, 200.0f, 0.38f, 0.85f, 3800.0f, 0.16f, 0.48f,  9500.0f, 0.32f, 0.45f,  85.0f, 300.0f, 0.7f, -2.0f, 9000.0f, 0.0f, 2550.0f, 18000.0f, -2.6f, 0.05f }, // Hall
-        { 10.0f,  40.0f, 31, {  1.0f,  2.0f,  4.0f,   8.0f },   0.0f,   0.0f,  0.0f, 0.0f, 0, 1.0f, 5000.0f, 1.00f, 200.0f, 0.50f, 0.90f, 3500.0f, 0.30f, 0.60f,  9000.0f, 0.10f, 0.50f, 105.0f, 420.0f, 0.8f, -0.5f, 2600.0f, 0.0f, 1500.0f,  9000.0f, -5.1f, 0.05f }, // Spring
-        { 20.0f, 112.0f,  3, {  1.9f,  4.7f, 10.3f,  26.0f }, -60.0f,  -9.0f, -5.5f, 0.0f, 0, 1.0f, 9000.0f, 1.05f, 250.0f, 0.42f, 0.95f, 4500.0f, 0.22f, 0.66f, 10500.0f, 0.28f, 0.55f, 100.0f, 350.0f, 0.7f, -2.0f, 8000.0f, 1.5f, 2700.0f, 19000.0f, -2.7f, 0.05f }, // Plate
-        { 48.0f, 162.0f, 21, { 12.0f, 29.0f, 61.0f, 113.0f }, -12.0f, -14.0f, -1.5f, 0.0f, 2, 1.0f, 4000.0f, 1.12f, 180.0f, 0.30f, 0.72f, 3200.0f, 0.11f, 0.34f,  8500.0f, 0.42f, 0.32f,  80.0f, 280.0f, 0.7f, -2.5f, 9000.0f, 0.0f, 2300.0f, 17000.0f, -3.8f, 0.05f }, // Church
-        { 17.0f,  75.0f, 23, {  5.0f, 11.0f, 23.0f,  41.0f },  -6.0f,  -6.0f,  0.0f, 0.0f, 0, 1.4f, 3000.0f, 0.95f, 250.0f, 0.45f, 0.85f, 3000.0f, 0.30f, 0.60f,  7000.0f, 0.90f, 0.70f, 180.0f, 700.0f, 0.6f,  1.5f, 6000.0f, 0.0f, 2000.0f,  9000.0f, -2.3f, 0.05f }, // Lofi
-        { 27.0f, 112.0f, 14, {  7.0f, 16.0f, 31.0f,  52.0f }, -10.0f,  -9.0f,  0.0f, 0.0f, 1, 0.9f, 5200.0f, 1.02f, 200.0f, 0.42f, 0.88f, 4200.0f, 0.18f, 0.52f, 10000.0f, 0.75f, 0.62f,  95.0f, 300.0f, 0.7f, -2.0f, 9000.0f, 0.5f, 2550.0f, 18000.0f, -3.7f, 0.05f }, // Mod
-        { 38.0f, 140.0f,  1, {  9.0f, 21.0f, 43.0f,  79.0f }, -60.0f, -14.0f,  0.0f, 0.0f, 1, 1.0f, 5200.0f, 0.95f, 220.0f, 0.42f, 0.88f, 4500.0f, 0.18f, 0.50f, 10500.0f, 0.55f, 0.40f, 110.0f, 300.0f, 0.7f, -2.0f, 9000.0f, 1.0f, 2700.0f, 18000.0f, -5.9f, 0.05f }, // Shimmer
+        // aigu TONE 0, aigu TONE 1, f aigu, air TONE 0, air TONE 1, f air, mouvement (ms, Hz), passe-haut, cloche (Hz, Q, dB), plateau (Hz, dB), TONE 0, TONE 1 (Hz), niveau (dB), compensation,
+        // lieu reel (0 cathedrale, 1 eglise, 2 cage d'escalier), son niveau (dB), absorption des aigus et de l'air (s), graves qui s'allongent
+        {  7.5f,  74.0f, 24, {  2.3f,  6.1f, 15.7f,  38.0f },  -3.0f,  -6.0f, -3.0f, 0.0f, 0, 1.0f, 6500.0f, 0.90f, 250.0f, 0.50f, 2.00f, 1800.0f, 0.50f, 2.00f, 13600.0f, 0.28f, 0.70f,  85.0f, 320.0f, 0.8f, -2.0f, 5000.0f, -1.2f, 2500.0f, 18000.0f, -5.0f,  0.08f,  2,   1.5f, 30.0f,  0.50f }, // Room
+        { 27.0f, 110.0f,  8, {  7.0f, 17.0f, 33.0f,  58.0f }, -10.0f, -11.0f, -1.5f, 0.0f, 1, 1.0f, 5200.0f, 1.03f, 250.0f, 0.50f, 2.00f, 5200.0f, 0.50f, 2.00f, 15000.0f, 0.32f, 0.45f,  85.0f, 300.0f, 0.7f, -2.0f, 9000.0f,  0.0f, 2550.0f, 18000.0f, -3.9f,  0.05f,  1,   0.0f, 2.32f, 0.383f }, // Hall
+        { 10.0f,  40.0f, 31, {  1.0f,  2.0f,  4.0f,   8.0f },   0.0f,   0.0f,  0.0f, 0.0f, 0, 1.0f, 5000.0f, 1.00f, 200.0f, 0.50f, 0.90f, 3500.0f, 0.30f, 0.60f,  9000.0f, 0.10f, 0.50f, 105.0f, 420.0f, 0.8f, -0.5f, 2600.0f,  0.0f, 1500.0f,  9000.0f, -5.1f,  0.05f }, // Spring
+        { 20.0f, 112.0f,  3, {  1.9f,  5.9f, 10.3f,  27.5f }, -60.0f,  -7.0f, -2.1f, 0.0f, 0, 1.0f, 9000.0f, 1.03f, 250.0f, 0.50f, 2.00f, 2870.0f, 0.50f, 2.00f, 15000.0f, 0.28f, 0.55f, 100.0f, 350.0f, 0.7f, -2.0f, 8000.0f,  1.5f, 2700.0f, 19000.0f, -2.9f, -0.04f, -1, -90.0f, 2.68f, 0.389f, 0.25f }, // Plate
+        { 48.0f, 162.0f, 21, { 12.0f, 29.0f, 61.0f, 113.0f }, -12.0f, -14.0f, -1.5f, 0.0f, 2, 1.0f, 4000.0f, 1.08f, 250.0f, 0.50f, 2.00f, 6500.0f, 0.50f, 2.00f,  7700.0f, 0.42f, 0.32f,  80.0f, 280.0f, 0.7f, -2.5f, 9000.0f,  0.0f, 2300.0f, 17000.0f, -4.1f,  0.05f,  0,  -1.5f, 2.71f, 0.873f }, // Church
+        { 17.0f,  75.0f, 23, {  5.0f, 11.0f, 23.0f,  41.0f },  -6.0f,  -6.0f,  0.0f, 0.0f, 0, 1.4f, 3000.0f, 0.95f, 250.0f, 0.45f, 0.85f, 3000.0f, 0.30f, 0.60f,  7000.0f, 0.90f, 0.70f, 180.0f, 700.0f, 0.6f,  1.5f, 6000.0f,  0.0f, 2000.0f,  9000.0f, -2.3f,  0.05f }, // Lofi
+        { 27.0f, 112.0f, 14, {  7.0f, 16.0f, 31.0f,  52.0f }, -10.0f,  -9.0f,  0.0f, 0.0f, 1, 0.9f, 5200.0f, 1.02f, 200.0f, 0.42f, 0.88f, 4200.0f, 0.18f, 0.52f, 10000.0f, 0.75f, 0.62f,  95.0f, 300.0f, 0.7f, -2.0f, 9000.0f,  0.5f, 2550.0f, 18000.0f, -3.7f,  0.05f }, // Mod
+        { 38.0f, 140.0f,  1, {  9.0f, 21.0f, 43.0f,  79.0f }, -60.0f, -14.0f,  0.0f, 0.0f, 1, 1.0f, 5200.0f, 0.95f, 220.0f, 0.42f, 0.88f, 4500.0f, 0.18f, 0.50f, 10500.0f, 0.55f, 0.40f, 110.0f, 300.0f, 0.7f, -2.0f, 9000.0f,  1.0f, 2700.0f, 18000.0f, -5.9f,  0.05f }, // Shimmer
     };
     return t[std::clamp (m, 0, 7)];
 }
@@ -880,17 +1177,19 @@ inline const ModeTuning& modeTuning (int m)
 class Voice
 {
 public:
-    void prepare (float sampleRate)
+    void prepare (float sampleRate, const SpaceBank& bank)
     {
         fs = sampleRate;
-        const size_t n = (size_t) (Diffuser::memoryFor (fs) + LateField::memoryFor (fs, 166.0f) + EarlyReflections::memoryFor (fs) + SpringTank::memoryFor (fs));
-        mem.assign (n + 16, 0.0f);
+        const size_t n = (size_t) (Diffuser::memoryFor (fs) + LateField::memoryFor (fs, 166.0f) + EarlyReflections::memoryFor (fs) + SpringTank::memoryFor (fs) + SpaceField::memoryFor (bank));
+        mem.assign (n + 32, 0.0f);
         float* p = mem.data();
         p += (16 - ((reinterpret_cast<uintptr_t> (p) / sizeof (float)) & 15)) & 15;
         p = diffuser.attach (p, fs);
         p = late.attach (p, fs, 166.0f);
         p = er.attach (p, fs);
-        spring.attach (p, fs);
+        p = spring.attach (p, fs);
+        p += (16 - ((reinterpret_cast<uintptr_t> (p) / sizeof (float)) & 15)) & 15;
+        field.attach (p, &bank);
         for (auto& t : ens) t.prepare (30.0f, fs);
         for (auto& c : splash) for (auto& q : c) q.prepare (0.026f, fs);
         cleanPos = mem.size(); awake = false;
@@ -913,6 +1212,7 @@ public:
         diffuser.configure (fs, t.diff, t.seed * 7u + 5u);
         late.configure (fs, t.lineMin, t.lineMax, t.modMs * 2.6f, t.seed);
         er.configure (t.er, t.erScale, t.erDamp);
+        if (t.real >= 0) field.configure (t.real);
         if (mode == (int) Mode::Plate) disp.configure (fs);
         if (mode == (int) Mode::Spring) { static const float d[6] = { 29.3f, 36.1f, 43.4f, 31.2f, 38.3f, 41.6f }; spring.configure (4300.0f, 0.62f, 88, d); }
         if (mode == (int) Mode::Shimmer) octave.configure (fs);
@@ -930,14 +1230,15 @@ public:
             hold0[c] = hold1[c] = 0.0f;
         }
         shHp.clear(); shHp.set (130.0f, fs, 0.6f); shLp.clear();
+        imgM = imgS = 0.0f; imgK = 1.0f - std::exp (-kTwoPi * 800.0f / fs);
         sideLow = 0.0f; sideK = 1.0f - std::exp (-kTwoPi * 140.0f / fs);
         std::memset (fbMono, 0, sizeof (fbMono));
         Rng r (t.seed + 1000u); for (float& s : signL) s = r.sign();
         for (float& s : signR) s = r.sign();
         for (int i = 0; i < 4; ++i) lfo[i] = 0.25f * (float) i;
         rs = Rng (99u); wowA = wowB = 0.0f; env = 0.0f; holdPh = 0.0f;
-        lastDecay = lastTone = lastExpr = -1.0f;
-        gEr = dbToGain (t.dbEr); gMid = dbToGain (t.dbMid); gDiff = dbToGain (t.dbDiff); gLate = dbToGain (t.dbLate);
+        lastDecay = lastTone = lastExpr = gainNow = -1.0f;
+        real = t.real >= 0; gEr = dbToGain (real ? t.dbReal : t.dbEr); gMid = dbToGain (t.dbMid); gDiff = dbToGain (t.dbDiff); gLate = dbToGain (t.dbLate);
     }
 
     void sleep() { awake = false; cleanPos = 0; }
@@ -961,8 +1262,16 @@ public:
         const float hi = t.hiDark * std::pow (t.hiBright / t.hiDark, k), air = t.airDark * std::pow (t.airBright / t.airDark, k);
         // l'air d'une grande salle absorbe les aigus au meme rythme quelle que soit la duree : rapport plus faible quand la queue s'allonge
         const float ref = std::sqrt (s.tMin * s.tMax), stretch = std::pow (ref / t60, 0.35f);
-        const float hiR = std::min (1.0f, hi * stretch), airR = std::min (0.9f * hiR + 0.05f, air * stretch);
-        late.setDecay ({ t60 * t.low, t60, t60 * hiR, t60 * airR, t.fLow, t.fHigh, t.fAir });
+        float tH, tA;
+        if (t.tHi > 0.0f)                                      // lieux reels : les murs, puis l'air, qui eteint les aigus au meme rythme dans tous les lieux
+        {
+            const float u = std::pow (2.0f, 1.0f - 2.0f * k);
+            tH = 1.0f / (1.0f / (t60 * std::min (1.0f, hi)) + u / t.tHi); tA = 1.0f / (1.0f / (t60 * std::min (1.0f, air)) + u / t.tAir);
+        }
+        else { const float hiR = std::min (1.0f, hi * stretch); tH = t60 * hiR; tA = t60 * std::min (0.9f * hiR + 0.05f, air * stretch); }
+        const float lowR = t.low * clampf (1.0f + t.lowRise * std::log2 (t60 / 2.6f), 0.78f, 1.2f);
+        late.setDecay ({ t60 * lowR, t60, tH, tA, t.fLow, t.fHigh, t.fAir });
+        if (t.real >= 0) field.setDecay (t60, fs);
         late.setModulation (t.modMs * mod, t.modHz);
         if (mode == (int) Mode::Spring) spring.setDecay (t60);
         const float g = std::pow (10.0f, -3.0f * late.meanSeconds() / t60);
@@ -990,11 +1299,15 @@ public:
         if (m == (int) Mode::Spring) processSpring (xl, xr, outL, outR);
         else processSpace (xl, xr, outL, outR);
 
+        if (gainNow < 0.0f) gainNow = gain;
+        const float dg = (gain - gainNow) * (1.0f / (float) kFrame);
         for (int k = 0; k < kFrame; ++k)
         {
-            outL[k] = tone[0].lowpass (shelf[0].process (bell[0].process (outL[k]))) * gain;
-            outR[k] = tone[1].lowpass (shelf[1].process (bell[1].process (outR[k]))) * gain;
+            gainNow += dg;
+            outL[k] = tone[0].lowpass (shelf[0].process (bell[0].process (outL[k]))) * gainNow;
+            outR[k] = tone[1].lowpass (shelf[1].process (bell[1].process (outR[k]))) * gainNow;
         }
+        gainNow = gain;
         // les graves se recentrent sous 140 Hz : assise nette, reverb large au-dessus
         for (int k = 0; k < kFrame; ++k) { const float mid = 0.5f * (outL[k] + outR[k]); float side = 0.5f * (outL[k] - outR[k]); sideLow += sideK * (side - sideLow); side -= sideLow; outL[k] = mid + side; outR[k] = mid - side; }
         w += kFrame; if (w >= (1 << 24)) w = 0;
@@ -1019,7 +1332,8 @@ private:
             for (int c = 0; c < 2; ++c) { float* x = c == 0 ? xl : xr; for (int k = 0; k < kFrame; ++k) { const float v = lofiIn[c].lowpass (x[k]) * 1.8f; x[k] = v / (1.0f + std::fabs (v) * 0.35f) * (1.0f / 1.8f); } }
 
         alignas (32) float eL[kFrame], eR[kFrame];
-        er.process (xl, xr, eL, eR, w & 0xffffff);
+        if (real) field.process (xl, xr, eL, eR);
+        else er.process (xl, xr, eL, eR, w & 0xffffff);
 
         if (m == (int) Mode::Plate) disp.process (xl, xr);
         if (m == (int) Mode::Shimmer)
@@ -1041,7 +1355,23 @@ private:
         late.process (x, 0.70710678f, lL, lR, w);
 
         const F4 gE (gEr), gM (gMid), gD (gDiff), gT (gLate * 4.0f);
-        for (int k = 0; k < kFrame; k += 4)
+        if (real)                                             // le lieu fait l'attaque, le champ tardif prend le relais
+        {
+            // image d'un vrai lieu : les graves arrivent presque pareils des deux cotes, les aigus sont independants
+            for (int k = 0; k < kFrame; ++k)
+            {
+                float mi = 0.5f * (lL[k] + lR[k]), si = 0.5f * (lL[k] - lR[k]);
+                imgM += imgK * (mi - imgM); imgS += imgK * (si - imgS);
+                mi += 0.26f * imgM; si -= 0.43f * imgS;
+                lL[k] = mi + si; lR[k] = mi - si;
+            }
+            for (int k = 0; k < kFrame; k += 4)
+            {
+                (F4::load (eL + k) * gE + F4::load (lL + k) * gT).store (outL + k);
+                (F4::load (eR + k) * gE + F4::load (lR + k) * gT).store (outR + k);
+            }
+        }
+        else for (int k = 0; k < kFrame; k += 4)
         {
             F4 ml (0.0f), mr (0.0f), dl (0.0f), dr (0.0f);
             for (int i = 0; i < 8; ++i)
@@ -1151,14 +1481,16 @@ private:
     std::vector<float> mem;
     size_t cleanPos = 0;
 
-    Diffuser diffuser; LateField late; EarlyReflections er; PlateDispersion disp; SpringTank spring; OctaveUp octave;
+    Diffuser diffuser; LateField late; EarlyReflections er; PlateDispersion disp; SpringTank spring; OctaveUp octave; SpaceField field;
     ModTap ens[2];
     Svf hpIn[2], tone[2], shHp, shLp, lofiIn[2], lofiOut[2], spHp[2][2];
     Smear splash[2][3];
     Bell bell[2], shelf[2];
     float sideLow = 0, sideK = 0.02f;
+    float imgM = 0, imgS = 0, imgK = 0.1f;
+    bool real = false;
     float fbMono[kFrame] {}, signL[8] {}, signR[8] {};
-    float gEr = 0, gMid = 0, gDiff = 0, gLate = 1, gain = 1, shimmer = 0, ensDepth = 1;
+    float gEr = 0, gMid = 0, gDiff = 0, gLate = 1, gain = 1, gainNow = -1, shimmer = 0, ensDepth = 1;
     float lastDecay = -1, lastTone = -1, lastExpr = -1;
     float lfo[4] {}, ensPos[2][3] {}, wowPh = 0, wowA = 0, wowB = 0, env = 0, holdPh = 0, hold0[2] {}, hold1[2] {};
     Rng rs { 99u };
@@ -1171,7 +1503,8 @@ public:
     void prepare (double sampleRate)
     {
         fs = (float) sampleRate;
-        for (auto& v : voices) v.prepare (fs);
+        bank.prepare (fs);
+        for (auto& v : voices) v.prepare (fs, bank);
         const int n = Ring::sizeFor ((int) (0.125f * fs) + 8);
         for (int c = 0; c < 2; ++c) { preMem[c].assign ((size_t) (n + Ring::kGuard), 0.0f); pre[c].attach (preMem[c].data(), n); }
         w = 0; pos = 0;
@@ -1362,6 +1695,7 @@ private:
 
     float fs = 48000.0f;
     Params target;
+    SpaceBank bank;
     Voice voices[2];
     int cur = 0, w = 0, pos = 0;
     std::vector<float> preMem[2];

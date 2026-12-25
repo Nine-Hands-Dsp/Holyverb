@@ -71,6 +71,44 @@ int main (int argc, char**)
         check (fin && pk <= 2.0f && last < 1e-5, std::string (modeName (m)) + str (" crete %.2f, reste apres 70 s de silence %.1e", pk, last));
     }
 
+    printf ("Lieux reels : convolution exacte, a toutes les frequences\n");
+    for (float fs : { 48000.0f, 44100.0f, 96000.0f, 192000.0f, 32000.0f })
+    {
+        SpaceBank bank; bank.prepare (fs); bool ok = true; double worst = -200, table = -200; int longest = 0;
+        for (int which = 0; which < realspaces::count; ++which)
+        {
+            const auto& d = realspaces::data (which); const int n = (int) std::ceil (d.length * (double) fs / 48000.0), N = ((n + 9000) / kFrame + 1) * kFrame; longest = std::max (longest, n);
+            std::vector<float> mem ((size_t) SpaceField::memoryFor (bank) + 16, 0.0f); SpaceField f; f.attach (mem.data(), &bank); f.configure (which); f.setDecay (d.t60, fs);
+            std::vector<float> xl ((size_t) N, 0.0f), xr = xl, yl = xl, yr = xl; xl[17] = 1.0f;
+            for (int i = 0; i < N; i += kFrame) f.process (&xl[(size_t) i], &xr[(size_t) i], &yl[(size_t) i], &yr[(size_t) i]);
+            std::vector<double> hl ((size_t) n), hr ((size_t) n); double before = 0, after = 0, e = 0, r = 0;
+            for (int i = 0; i < n; ++i) { hl[(size_t) i] = yl[(size_t) i + 17] / 0.75; hr[(size_t) i] = yr[(size_t) i + 17] / 0.25; }
+            for (int i = 0; i < 17; ++i) before += std::fabs (yl[(size_t) i]);
+            for (int i = n + 17; i < N; ++i) after += std::fabs (yl[(size_t) i]);
+            if (fs == 48000.0f) { for (int i = 0; i < n; ++i) { const double a = d.left[i] * (double) d.scale, b = d.right[i] * (double) d.scale; e += (hl[(size_t) i] - a) * (hl[(size_t) i] - a) + (hr[(size_t) i] - b) * (hr[(size_t) i] - b); r += a * a + b * b; } table = std::max (table, 10 * std::log10 (e / r + 1e-30)); }
+            for (int i = 0; i < N; ++i) { xl[(size_t) i] = 0.2f * nd (rng); xr[(size_t) i] = 0.2f * nd (rng); }
+            std::fill (mem.begin(), mem.end(), 0.0f); f.configure (which); f.setDecay (d.t60, fs);
+            for (int i = 0; i < N; i += kFrame) f.process (&xl[(size_t) i], &xr[(size_t) i], &yl[(size_t) i], &yr[(size_t) i]);
+            double en = 0, es = 0;
+            for (int t : { 5, 700, 1000, 3001, 5003, N - 700, N - 5 }) { double a = 0, b = 0; for (int k = 0; k <= std::min (t, n - 1); ++k) { const double u = xl[(size_t) (t - k)], v = xr[(size_t) (t - k)]; a += hl[(size_t) k] * (0.75 * u + 0.25 * v); b += hr[(size_t) k] * (0.75 * v + 0.25 * u); } en += (a - yl[(size_t) t]) * (a - yl[(size_t) t]) + (b - yr[(size_t) t]) * (b - yr[(size_t) t]); es += a * a + b * b; }
+            const double db = 10 * std::log10 (en / es + 1e-30); worst = std::max (worst, db); if (db > -90 || before + after > 0.01) ok = false;
+        }
+        check (ok && table < -100, str ("%.0f Hz : ecart avec le calcul direct %.0f dB, lieu le plus long %.0f ms", fs, worst, 1000.0 * longest / fs));
+    }
+
+    printf ("Lieux reels : la queue prend le relais sans marche ni trou\n");
+    for (int m : { 0, 1, 4 })
+        for (float dec : { 0.1f, 0.5f, 0.9f })
+        {
+            Params p; p.mode = m; p.decay = dec; auto e = make (p, 48000); const double T = modeSpec (m).tMin * std::pow (modeSpec (m).tMax / modeSpec (m).tMin, dec);
+            const double span = std::min (0.6, 0.45 * T); Stereo s ((size_t) (48000 * (span + 0.3))); s.l[100] = s.r[100] = 0.02f; run (*e, s, 512); s.l[100] = s.r[100] = 0;
+            Svf h[2], l[2]; for (int c = 0; c < 2; ++c) { h[c].set (350, 48000); l[c].set (2800, 48000); }
+            std::vector<double> en; const int hop = 960, from = 100 + (int) (modeSpec (m).preShortMs * 48) + 480; double acc = 0;      // energie par 20 ms, ramenee a la droite de declin
+            for (int i = 0; i < (int) s.l.size(); ++i) { const float a = l[0].lowpass (h[0].highpass (s.l[(size_t) i])), b = l[1].lowpass (h[1].highpass (s.r[(size_t) i])); if (i < from) continue; acc += a * a + b * b; if ((i - from) % hop == hop - 1) { en.push_back (10 * std::log10 (acc + 1e-30) + 60.0 * (double) (i - from) / 48000.0 / T); acc = 0; } }
+            const int n = std::min ((int) en.size(), (int) (span / 0.02)); double lo = 1e9, hi = -1e9, step = 0; for (int i = 0; i < n; ++i) { lo = std::min (lo, en[(size_t) i]); hi = std::max (hi, en[(size_t) i]); if (i > 0) step = std::max (step, std::fabs (en[(size_t) i] - en[(size_t) i - 1])); }
+            check (hi - lo < 9.0 && step < 4.5, std::string (modeName (m)) + str (" DECAY %.1f : relief %.1f dB, plus grand pas %.1f dB en 20 ms", dec, hi - lo, step));
+        }
+
     printf ("Footswitch, TAILS, changements de mode et reglages en jouant : aucun claquement\n");
     {
         // note grave tenue (110 Hz) : tout claquement ressort au-dessus de 6 kHz
@@ -100,7 +138,7 @@ int main (int argc, char**)
         for (auto& t : tests)
         {
             float w = -200; bool ok = true;
-            for (int m : { 1, 2, 3, 6, 7 }) { const auto r = hiss (t.f, m, t.tails); w = std::max (w, r.first); if (r.first > std::max (-62.0f, r.second + 12.0f)) ok = false; }     // le Shimmer a ses propres aigus : comparaison a la note tenue
+            for (int m : { 0, 1, 2, 3, 4, 6, 7 }) { const auto r = hiss (t.f, m, t.tails); w = std::max (w, r.first); if (r.first > std::max (-62.0f, r.second + 12.0f)) ok = false; }     // le Shimmer a ses propres aigus : comparaison a la note tenue
             check (ok, std::string (t.n) + str (" : %.0f dB", w));
         }
     }

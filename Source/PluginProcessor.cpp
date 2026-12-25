@@ -324,6 +324,13 @@ void HolyverbAudioProcessor::setStateInformation (const void* data, int sizeInBy
             ccMap[i].store (juce::jlimit (-1, 127, (int) tree.getProperty (juce::String ("cc_") + learnDef (i).id, learnDef (i).defaultCC)));
         midiFsMomentary.store ((bool) tree.getProperty ("midiFsMomentary", false));
         apvts.replaceState (tree);
+        // interrupteurs : valeur exacte, 0 ou 1, meme si l'automation les avait laisses entre les deux
+        for (const auto& id : { ParamID::on, ParamID::trails })
+            if (juce::RangedAudioParameter* sw = apvts.getParameter (id))
+            {
+                const float exact = sw->getValue() >= 0.5f ? 1.0f : 0.0f;
+                if (std::abs (sw->getValue() - exact) > 0.001f) sw->setValueNotifyingHost (exact);
+            }
         ++presetCounter;
     }
 }
