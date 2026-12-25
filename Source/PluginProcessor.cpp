@@ -131,6 +131,7 @@ HolyverbAudioProcessor::HolyverbAudioProcessor()
         learnPtr[i] = apvts.getRawParameterValue (learnDef (i).id);
     }
     resetMidiMap();
+    presets.noteFactory (NineHandsPresets::defaultIndex);
     startTimerHz (60);
 }
 
@@ -257,46 +258,38 @@ void HolyverbAudioProcessor::applyFactoryPreset (int i)
     setParam (ParamID::preDelay,   p.preLong ? 1.0f : 0.0f);
     setParam (ParamID::trails,     p.trails ? 1.0f : 0.0f);
     setParam (ParamID::expression, 0.0f);
+    presets.noteFactory (i);
     currentPreset = i;
     ++presetCounter;
 }
 
-juce::File HolyverbAudioProcessor::userPresetFile (int slot)
+static const juce::String* const presetIds[] = { &ParamID::mode, &ParamID::decay, &ParamID::tone, &ParamID::level, &ParamID::preDelay, &ParamID::trails, &ParamID::expression };
+
+void HolyverbAudioProcessor::writePreset (juce::XmlElement& x) const
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-             .getChildFile (nhd::folderName()).getChildFile ("Holyverb")
-             .getChildFile ("User " + juce::String (slot) + ".xml");
+    for (auto* id : presetIds) x.setAttribute (*id, (double) apvts.getRawParameterValue (*id)->load());
 }
 
-void HolyverbAudioProcessor::saveUserPreset (int slot)
+void HolyverbAudioProcessor::readPreset (const juce::XmlElement& x)
 {
-    auto f = userPresetFile (slot);
-    f.getParentDirectory().createDirectory();
-    if (auto xml = apvts.copyState().createXml())
-        xml->writeTo (f);
-    currentPreset = 100 + slot;
-    ++presetCounter;
+    for (auto* id : presetIds)
+        if (x.hasAttribute (*id)) setParam (*id, (float) x.getDoubleAttribute (*id));
 }
 
-void HolyverbAudioProcessor::loadUserPreset (int slot)
+// presets enregistres avant les fichiers en dossier : « User 1.xml » a « User 9.xml »
+void HolyverbAudioProcessor::importOldSlots (NineHandsPresets::Library& lib)
 {
-    if (auto xml = juce::XmlDocument::parse (userPresetFile (slot)))
+    for (int slot = 1; slot <= 9; ++slot)
     {
-        if (xml->hasTagName (apvts.state.getType()))
+        const juce::String name = "User " + juce::String (slot);
+        const auto f = lib.appData().getChildFile ("Holyverb").getChildFile (name + ".xml");
+        if (! f.existsAsFile()) continue;
+        if (auto old = juce::XmlDocument::parse (f))
         {
-            const auto tree = juce::ValueTree::fromXml (*xml);
-            for (auto* id : { &ParamID::mode, &ParamID::decay, &ParamID::tone, &ParamID::level,
-                              &ParamID::preDelay, &ParamID::trails, &ParamID::expression })
-            {
-                for (int c = 0; c < tree.getNumChildren(); ++c)
-                {
-                    const auto child = tree.getChild (c);
-                    if (child.getProperty ("id").toString() == *id)
-                        setParam (*id, (float) child.getProperty ("value"));
-                }
-            }
-            currentPreset = 100 + slot;
-            ++presetCounter;
+            juce::XmlElement x ("Preset");
+            for (auto* p : old->getChildIterator())
+                x.setAttribute (p->getStringAttribute ("id"), p->getStringAttribute ("value"));
+            lib.importPreset (name, x);
         }
     }
 }
@@ -311,7 +304,7 @@ void HolyverbAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("currentPreset", currentPreset.load(), nullptr);
-    state.setProperty ("uiSize", uiSizeIdx.load(), nullptr);
+    presets.store (state);
     for (int i = 0; i < numLearn; ++i)
         state.setProperty (juce::String ("cc_") + learnDef (i).id, ccMap[i].load(), nullptr);
     state.setProperty ("midiFsMomentary", midiFsMomentary.load(), nullptr);
@@ -325,14 +318,13 @@ void HolyverbAudioProcessor::setStateInformation (const void* data, int sizeInBy
     if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
     {
         auto tree = juce::ValueTree::fromXml (*xml);
-        currentPreset = (int) tree.getProperty ("currentPreset", -1);
-        uiSizeIdx = juce::jlimit (-1, 2, (int) tree.getProperty ("uiSize", -1));
-        uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
+        currentPreset = presets.restore (tree, (int) tree.getProperty ("currentPreset", -1));
         // assignations MIDI Learn (projet antérieur à la v1.4 : aucune assignation)
         for (int i = 0; i < numLearn; ++i)
             ccMap[i].store (juce::jlimit (-1, 127, (int) tree.getProperty (juce::String ("cc_") + learnDef (i).id, learnDef (i).defaultCC)));
         midiFsMomentary.store ((bool) tree.getProperty ("midiFsMomentary", false));
         apvts.replaceState (tree);
+        ++presetCounter;
     }
 }
 

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstring>
 #include "HolyverbDSP.h"
+#include "NineHandsPresets.h"
 
 namespace ParamID
 {
@@ -82,17 +83,18 @@ public:
     static int getNumFactoryPresets();
     static const HolyverbPreset& getFactoryPreset (int i);
     void applyFactoryPreset (int i);
-    static juce::File userPresetFile (int slot);
-    bool hasUserPreset (int slot) const { return userPresetFile (slot).existsAsFile(); }
-    void saveUserPreset (int slot);
-    void loadUserPreset (int slot);
+    void writePreset (juce::XmlElement&) const;        // presets du dossier choisi (NineHandsPresets.h)
+    void readPreset (const juce::XmlElement&);
+    static void importOldSlots (NineHandsPresets::Library&);
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // -1 = réglages libres, 0..N-1 = preset usine, 101..109 = preset utilisateur
-    std::atomic<int> uiSizeIdx { -1 };   // taille de fenetre choisie au menu pour ce projet (-1 = taille par defaut)
-    std::atomic<int> currentPreset { -1 };
+    std::atomic<int> uiSizeIdx { -1 };   // taille de fenetre choisie au menu de cette instance (-1 = taille par defaut)
+    // 0..N-1 = preset usine, puis userIndex / editedIndex / defaultIndex de NineHandsPresets.h
+    std::atomic<int> currentPreset { NineHandsPresets::defaultIndex };
     std::atomic<int> presetCounter { 0 };          // pour afficher le nom du preset chargé
+    NineHandsPresets::Library presets { JucePlugin_Name, [this] (juce::XmlElement& x) { writePreset (x); }, [this] (const juce::XmlElement& x) { readPreset (x); },
+                                        [this] { currentPreset = NineHandsPresets::userIndex; ++presetCounter; }, &importOldSlots };
 
     // Pour l'animation de la LED (lu par l'éditeur)
     std::atomic<float> ledLevel { 0.0f };
