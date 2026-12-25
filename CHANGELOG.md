@@ -1,5 +1,11 @@
 # Holyverb - historique des modifications
 
+## 1.12.0 (25 déc. 2026)
+- La fenêtre s'ouvre tout de suite à la bonne taille : la taille par défaut choisie, jamais une autre avant.
+- Une taille changée dans une fenêtre (menu Plugin Size ou coin tiré à la souris) est gardée, à la taille exacte, et enregistrée avec le projet.
+- Default Size : une taille par défaut pour ce plugin (This Plugin) ou pour tous les plugins NINE HANDS | DSP (All My Plugins). Le dernier choix gagne : il s'applique à toutes les fenêtres, dans tous les projets.
+- Un preset rappelé ou une annulation ne change jamais la taille d'une fenêtre.
+
 ## 1.11.0 (25 déc. 2026)
 - CHURCH, HALL et ROOM : le début de la reverb est maintenant celui de vrais lieux (la cathédrale de York, l'église St Patrick de Patrington et une cage d'escalier de l'université de York). L'espace est là dès la note, le jeu reste plus lisible, et la queue prend le relais sans couture.
 - CHURCH, HALL et ROOM : les aigus s'éteignent comme dans un vrai lieu, même sur les longues queues ; les graves sont mieux centrés et la reverb se tient mieux en mono.

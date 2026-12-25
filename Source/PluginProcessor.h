@@ -5,6 +5,7 @@
 #include <cstring>
 #include "HolyverbDSP.h"
 #include "NineHandsPresets.h"
+#include "../NineHandsSize.h"
 
 namespace ParamID
 {
@@ -89,7 +90,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    std::atomic<int> uiSizeIdx { -1 };   // taille de fenetre choisie au menu de cette instance (-1 = taille par defaut)
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
     // 0..N-1 = preset usine, puis userIndex / editedIndex / defaultIndex de NineHandsPresets.h
     std::atomic<int> currentPreset { NineHandsPresets::defaultIndex };
     std::atomic<int> presetCounter { 0 };          // pour afficher le nom du preset chargé
