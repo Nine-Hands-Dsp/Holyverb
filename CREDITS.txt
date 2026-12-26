@@ -15,6 +15,6 @@ ROOM     Stairway, University of York (cage d'escalier)
          https://www.openair.hosted.york.ac.uk/?page_id=678
 
 Modifications : le son direct est retiré ; seules les 135 et 56 premières millisecondes sont gardées ;
-la couleur du haut-parleur de mesure est corrigée, les réflexions isolées sont adoucies, la gauche et la droite
-sont mises au même niveau ; conversion en 48 kHz, 16 bits. Les auteurs de ces mesures n'ont pas participé
-à ce plugin et ne le recommandent pas.
+la couleur du haut-parleur de mesure est corrigée, les réflexions isolées sont adoucies, l'image stéréo est élargie
+dans les graves et les médiums, la gauche et la droite sont mises au même niveau ; conversion en 48 kHz, 16 bits.
+Les auteurs de ces mesures n'ont pas participé à ce plugin et ne le recommandent pas.

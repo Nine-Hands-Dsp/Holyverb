@@ -1,5 +1,11 @@
 # Holyverb - historique des modifications
 
+## 1.14.0 (26 déc. 2026)
+- CHURCH retrouve son son d'origine, celui de la 1.8.2 : la reverb se lève derrière la note, sur toute la largeur stéréo, avec une longue queue qui garde sa lumière jusqu'au bout. Cathedral et Endless Church sonnent de nouveau comme avant.
+- CHURCH : aucun bruit parasite quand on bouge DECAY, TONE ou la pédale d'expression, et le mode demande beaucoup moins au processeur.
+- HALL et ROOM : la reverb s'ouvre de nouveau sur toute la largeur stéréo.
+- Les autres modes ne changent pas.
+
 ## 1.13.0 (26 déc. 2026)
 - CHURCH retrouve le son de la 1.10.0 : la reverb monte en douceur derrière la note, sur toute la largeur stéréo. Les presets Cathedral et Endless Church sonnent de nouveau comme avant.
 - Les autres modes ne changent pas.

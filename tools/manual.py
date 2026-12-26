@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import svgr
 SHOTS = sys.argv[1]
 OUT = sys.argv[2]
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 TMP = os.path.join(os.path.dirname(os.path.abspath(OUT)), "_notice_tmp"); os.makedirs(TMP, exist_ok=True)
 FONTS = os.path.join(ROOT, "assets", "fonts")
 for n, f in (("Pop", "Poppins-Regular"), ("PopL", "Poppins-Light"), ("PopM", "Poppins-Medium"), ("PopB", "Poppins-Bold"),
@@ -130,7 +130,7 @@ def table(rows, widths, header=True, small=False):
 
 # ------------------------------------------------------------------ donnees (identiques au code livre)
 MODES = [  # mode, caractere, decay min -> max, pre-delay short / long, expression
-    ("CHURCH", "Immense nef de pierre : la reverb monte en douceur derrière la note, sur toute la largeur, puis s'étire en une queue longue, chaude et sombre. Pour les nappes et les accords tenus.", "2,5 à 12 s", "25 / 120 ms", "allonge la queue jusqu'à 20 s"),
+    ("CHURCH", "Immense nef de pierre : la reverb se lève derrière la note, sur toute la largeur, puis s'étire en une longue queue chaude qui garde sa lumière jusqu'au bout. Pour les nappes et les accords tenus.", "2,5 à 12 s", "25 / 120 ms", "allonge la queue jusqu'à 20 s"),
     ("PLATE", "Plaque de studio : attaque immédiate et brillante, queue soyeuse, sans écho distinct ; les graves s'épanouissent quand DECAY s'allonge. Idéale pour le lead et le chant.", "0,6 à 7 s", "5 / 70 ms", "monte LEVEL jusqu'au maximum"),
     ("HALL", "Grande salle ample et naturelle, au départ d'une vraie église de pierre : les aigus s'éteignent avant les graves. Le réglage polyvalent.", "0,8 à 6 s", "10 / 80 ms", "monte LEVEL jusqu'au maximum"),
     ("ROOM", "Petit volume réel, vif et dense : de l'air autour du jeu, sans le noyer.", "0,25 à 2,2 s", "2 / 40 ms", "monte LEVEL jusqu'au maximum"),
@@ -146,7 +146,7 @@ FACTORY = [  # nom, mode, decay, tone, level, pre long, description
     ("Dark Plate", "PLATE", 75, 20, 50, 1, "Plaque longue et sombre, pré-délai long : l'attaque reste devant."),
     ("Surf Spring", "SPRING", 55, 65, 60, 0, "Le ressort surf, bien présent."),
     ("Drippy Spring", "SPRING", 85, 80, 70, 0, "Ressort long et brillant : le « dégoulinant » des amplis vintage."),
-    ("Cathedral", "CHURCH", 70, 40, 55, 1, "Nef de pierre, longue et sombre."),
+    ("Cathedral", "CHURCH", 70, 40, 55, 1, "Nef de pierre, large et profonde."),
     ("Endless Church", "CHURCH", 100, 35, 60, 1, "La cathédrale au maximum : des nappes qui n'en finissent pas."),
     ("Chorus Hall", "MOD", 60, 55, 50, 0, "Hall modulé, effet chorus dans la queue."),
     ("Lofi Tape Room", "LOFI", 45, 40, 55, 0, "Reverb « cassette » granuleuse et étroite."),
@@ -162,7 +162,7 @@ f += [P("<b>HOLYVERB</b> est une pédale de reverb NINE HANDS | DSP : huit rever
       P("Le <b>son direct n'est jamais touché</b> : la reverb est calculée à côté puis ajoutée par-dessus. LEVEL règle donc la quantité d'effet, pas le volume général. "
         "Chaque mode a son propre caractère : CHURCH s'ouvre lentement comme une grande nef, HALL et ROOM commencent dans de <b>vrais lieux</b> (l'église St Patrick de Patrington et une cage d'escalier de l'université de York), PLATE a l'attaque immédiate d'une tôle, SPRING les rebonds de six ressorts, "
         "SHIMMER une octave polyphonique, MOD un ensemble de chorus, LOFI la bande et les convertisseurs d'époque."),
-      P("L'entrée est <b>stéréo</b> : un son placé à gauche garde sa place dans le début de la reverb, puis la queue s'ouvre sur toute la largeur. Les graves de la reverb restent au centre, pour une assise nette. "
+      P("L'entrée est <b>stéréo</b> : un son placé à gauche garde sa place dans le début de la reverb, puis la queue s'ouvre sur toute la largeur. Les graves de la reverb restent au centre, pour une assise nette. CHURCH fait exception : la nef remplit toute la largeur, d'où que vienne le son. "
         "Quand on change de mode ou de preset, la reverb précédente finit de résonner pendant que la nouvelle démarre.")]
 f.append(P("2. Installation", "h1"))
 for h, x in (("Windows", "Téléchargez <b>Holyverb-VST3-Windows.zip</b> (page Releases du dépôt GitHub Nine-Hands-Dsp/Holyverb, la dernière version est en haut), décompressez-le et copiez le dossier <b>Holyverb.vst3</b> dans <b>C:\\Program Files\\Common Files\\VST3</b>."),
@@ -206,7 +206,7 @@ f.append(P("5. Les 8 modes", "h1"))
 f.append(table([["Mode", "Caractère", "DECAY", "Pré-délai S / L", "Pédale d'expression"]] + [[f"<b>{m}</b>", c, d, p, e] for m, c, d, p, e in MODES],
                [18 * mm, W - 18 * mm - 22 * mm - 27 * mm - 38 * mm, 22 * mm, 27 * mm, 38 * mm], small=True))
 f.append(P("Accordages graves", "h2"))
-f.append(P("Avec une 7 cordes accordée en Sol ou plus bas, les modes longs (CHURCH, SHIMMER, HALL) portent loin : passez PRE DELAY sur LONG ou baissez un peu LEVEL pour garder les riffs lisibles. Le bas de la reverb est filtré et recentré, et SPRING coupe naturellement plus de graves que les autres."))
+f.append(P("Avec une 7 cordes accordée en Sol ou plus bas, les modes longs (CHURCH, SHIMMER, HALL) portent loin : passez PRE DELAY sur LONG ou baissez un peu LEVEL pour garder les riffs lisibles. Le bas de la reverb est filtré, et SPRING coupe naturellement plus de graves que les autres."))
 f.append(P("6. Footswitch, LED et pédale d'expression", "h1"))
 f += bullets(["<b>Footswitch</b> : il bascule dès l'appui et le bouton s'assombrit tant qu'on appuie. En bypass, avec TAILS en haut, la reverb en cours finit de résonner.",
               "<b>LED</b> : bleue quand l'effet est actif, la façade autour reçoit sa lumière ; sa lueur respire avec la reverb. Elle s'allume et s'éteint en fondu.",

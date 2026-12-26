@@ -30,6 +30,63 @@ static double t60Of (const std::vector<float>& x, double fs)
     return 2.0 * (double) (b - a) / fs;
 }
 
+// CHURCH ecrit simplement, echantillon par echantillon : c'est le son de reference du mode, le moteur doit donner le meme
+struct NaveReference
+{
+    struct Line
+    {
+        std::vector<float> b; size_t w = 0;
+        void size (int n) { b.assign ((size_t) n, 0.0f); }
+        void push (float x) { b[w] = x; w = (w + 1) % b.size(); }
+        float at (int d) const { return b[(w + b.size() - (size_t) d) % b.size()]; }
+        float glide (double d) const
+        {
+            const int i = (int) d; const float f = (float) (d - i), xm = at (i - 1), x0 = at (i), x1 = at (i + 1), x2 = at (i + 2);
+            return (((0.5f * (x2 - xm) + 1.5f * (x0 - x1)) * f + xm - 2.5f * x0 + 2.0f * x1 - 0.5f * x2) * f + 0.5f * (x1 - xm)) * f + x0;
+        }
+    };
+    struct Filter
+    {
+        double b0, b1, b2, a1, a2, z1 = 0, z2 = 0;
+        Filter (double fc, double fs, bool high)
+        {
+            const double w = 6.283185307179586 * fc / fs, c = std::cos (w), al = std::sin (w) / (2.0 * 0.70710678), a0 = 1.0 + al;
+            b0 = (high ? 1.0 + c : 1.0 - c) * 0.5 / a0; b1 = (high ? -(1.0 + c) : 1.0 - c) / a0; b2 = b0; a1 = -2.0 * c / a0; a2 = (1.0 - al) / a0;
+        }
+        double tick (double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+    };
+    Line pre, dif[4], line[8]; int preLen, difLen[4]; double fs, len[8], ph[8], inc[8]; float gain[8], pole[8], z[8] {}, level;
+    Filter hp[2], lp[2];
+    NaveReference (float rate, const Params& p)
+        : fs (rate), hp { { 70.0, rate, true }, { 70.0, rate, true } }, lp { { 1400.0 * std::pow (12.0, p.tone), rate, false }, { 1400.0 * std::pow (12.0, p.tone), rate, false } }
+    {
+        static const double l[8] = { 3862, 4426, 5078, 5702, 6326, 6982, 7606, 8254 }, m[8] = { 1.0, 1.13, 0.87, 1.27, 0.79, 1.41, 0.93, 1.07 }, d[4] = { 255.6, 192.6, 682.2, 498.6 };
+        double t60 = 2.5 * std::pow (12.0 / 2.5, p.decay); t60 += p.expression * (20.0 - t60); const double hf = 0.18 + 0.42 * p.tone;
+        preLen = (int) ((p.preLong ? 0.120 : 0.025) * fs + 0.001); pre.size (preLen + 4);
+        for (int i = 0; i < 4; ++i) { difLen[i] = (int) std::lround (d[i] * fs / 48000.0); dif[i].size (difLen[i] + 4); }
+        for (int i = 0; i < 8; ++i)
+        {
+            len[i] = l[i] * fs / 48000.0; line[i].size ((int) (len[i] + 0.0008 * fs) + 16); ph[i] = 0.8 * i; inc[i] = 6.283185307179586 * 0.3 * m[i] / fs;
+            const double g0 = std::pow (10.0, -3.0 * len[i] / (fs * t60)), g1 = std::pow (10.0, -3.0 * len[i] / (fs * t60 * hf));
+            pole[i] = (float) ((g0 - g1) / (g0 + g1)); gain[i] = (float) (g0 * (1.0 - (g0 - g1) / (g0 + g1)));
+        }
+        level = 1.46f * 2.0f * p.level * p.level;
+    }
+    void tick (float in, float& l, float& r)
+    {
+        float x = pre.at (preLen); pre.push (in);
+        for (int i = 0; i < 4; ++i) { const float d = dif[i].at (difLen[i]), u = x + 0.75f * d; dif[i].push (u); x = d - 0.75f * u; }
+        float v[8];
+        for (int i = 0; i < 8; ++i) { ph[i] += inc[i]; z[i] = gain[i] * line[i].glide (len[i] + 0.00035 * fs * (1.0 + std::sin (ph[i]))) + pole[i] * z[i]; v[i] = z[i]; }
+        const float a = 0.35f * (v[0] - v[1] + v[2] - v[3] + v[4] - v[5] + v[6] - v[7]), b = 0.35f * (v[0] + v[1] - v[2] - v[3] + v[4] + v[5] - v[6] - v[7]);
+        for (int h = 1; h < 8; h <<= 1) for (int i = 0; i < 8; i += h << 1) for (int j = i; j < i + h; ++j) { const float p = v[j], q = v[j + h]; v[j] = p + q; v[j + h] = p - q; }
+        static const float sign[8] = { 1, -1, 1, 1, -1, 1, -1, -1 };
+        for (int i = 0; i < 8; ++i) line[i].push (0.35355339f * v[i] + 0.5f * sign[i] * x);
+        l = limit (level * (float) lp[0].tick (hp[0].tick (a))); r = limit (level * (float) lp[1].tick (hp[1].tick (b)));
+    }
+    static float limit (float x) { const float a = std::fabs (x); return a <= 1.0f ? x : std::copysign (1.0f + std::tanh (a - 1.0f), x); }
+};
+
 int main (int argc, char**)
 {
     const int seconds = argc > 1 ? 4 : 60;          // un argument quelconque : controle court
@@ -108,6 +165,21 @@ int main (int argc, char**)
             const int n = std::min ((int) en.size(), (int) (span / 0.02)); double lo = 1e9, hi = -1e9, step = 0; for (int i = 0; i < n; ++i) { lo = std::min (lo, en[(size_t) i]); hi = std::max (hi, en[(size_t) i]); if (i > 0) step = std::max (step, std::fabs (en[(size_t) i] - en[(size_t) i - 1])); }
             check (hi - lo < 9.0 && step < 4.5, std::string (modeName (m)) + str (" DECAY %.1f : relief %.1f dB, plus grand pas %.1f dB en 20 ms", dec, hi - lo, step));
         }
+
+    printf ("CHURCH : le moteur donne exactement le son de reference, a tous les reglages\n");
+    for (float fs : { 44100.0f, 48000.0f, 96000.0f })
+    {
+        float worst = -300.0f; int count = 0;
+        for (float dec : { 0.0f, 0.7f, 1.0f }) for (float ton : { 0.0f, 0.4f, 1.0f })
+        {
+            Params p; p.mode = 4; p.decay = dec; p.tone = ton; p.level = 0.55f; p.expression = count % 3 == 2 ? 0.6f : 0.0f; p.preLong = count % 2 == 1; auto e = make (p, fs);
+            Stereo s ((size_t) (fs * 1.2f)); for (size_t i = 0; i < s.l.size() / 3; ++i) { s.l[i] = 0.1f * nd (rng); s.r[i] = 0.1f * nd (rng); }
+            Stereo d = s; run (*e, s, 512); NaveReference n (fs, p); float pk = 0, er = 0;
+            for (size_t i = 0; i < s.l.size(); ++i) { float a, b; n.tick (0.5f * (d.l[i] + d.r[i]), a, b); pk = std::max (pk, std::max (std::fabs (a), std::fabs (b))); er = std::max (er, std::max (std::fabs (s.l[i] - d.l[i] - a), std::fabs (s.r[i] - d.r[i] - b))); }
+            worst = std::max (worst, 20.0f * std::log10 (std::max (er, 1e-12f) / pk)); ++count;
+        }
+        check (worst < -66.0f, str ("%.0f Hz : %.0f reglages, ecart maximal %.0f dB sous la crete", fs, count, worst));
+    }
 
     printf ("CHURCH : la reverb monte en douceur derriere la note, sur toute la largeur\n");
     for (float dec : { 0.3f, 0.7f, 1.0f })
